@@ -10,17 +10,17 @@ Docker behind Caddy ([security-review.md](security-review.md)).
 
 ## P0 — Foundation
 
-| ID    | Status | Notes                                                                                                                                                                                                                                  |
-| :---- | :----: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R-001 |   ✅   | pnpm + Turborepo, strict TS, ESLint (React Compiler hooks rules, no raw colors), Prettier, Vitest, Husky, commitlint                                                                                                                   |
-| R-002 |   ✅   | api/worker/web images build; `--profile dev` runs the whole stack in production mode behind Caddy (http://localhost:8080)                                                                                                              |
-| R-003 |   🟡   | `.github/workflows/ci.yml` (lint, typecheck, unit, Testcontainers integration, build, audit, Trivy, SBOM, GHCR). Pushed to github.com/coffee-itm/diu-admission 2026-11-19. CI: `check` + `images` (Trivy, SBOM, GHCR) green since D-22 |
-| R-004 |   ✅   | Drizzle schema for all §8.1 tables, enums, CHECKs, append-only + approved-question triggers, seed. Migrations are forward-only (Drizzle has no "down")                                                                                 |
-| R-005 |   🟡   | `sql/supabase-hardening.sql`, `sql/grants.sql`, `pnpm --filter @diu/db harden`, `docs/runbooks/supabase.md`. Not yet applied to a real Supabase project; replication connectivity decision documented, not made                        |
-| R-006 |   ✅   | Zod env config, helmet/CORS/rate-limit (Valkey)/errors/metrics/pino, `/health`, `/ready`                                                                                                                                               |
-| R-007 |   ✅   | scoring (v1 boundary table + S10/S12), shuffle, paper builder, ranking, violation policy, reconnect, RBAC policy matrix                                                                                                                |
-| R-008 |   ✅   | Tokens, modern + institutional, light/dark/system (no flash), components, `/gallery` in the console                                                                                                                                    |
-| R-009 |   ✅   | Typed client, single-flight silent refresh, clock-offset median, TanStack Query setup                                                                                                                                                  |
+| ID    | Status | Notes                                                                                                                                                                                                                                            |
+| :---- | :----: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-001 |   ✅   | pnpm + Turborepo, strict TS, ESLint (React Compiler hooks rules, no raw colors), Prettier, Vitest, Husky, commitlint                                                                                                                             |
+| R-002 |   ✅   | api/worker/web images build; `--profile dev` runs the whole stack in production mode behind Caddy (http://localhost:8080)                                                                                                                        |
+| R-003 |   ✅   | `.github/workflows/ci.yml` (lint, typecheck, unit, Testcontainers integration, build, audit, Trivy, SBOM, GHCR). Pushed to github.com/coffee-itm/diu-admission 2026-11-19. CI: `check` + `images` (Trivy, SBOM, GHCR) green since 665d46b (D-22) |
+| R-004 |   ✅   | Drizzle schema for all §8.1 tables, enums, CHECKs, append-only + approved-question triggers, seed. Migrations are forward-only (Drizzle has no "down")                                                                                           |
+| R-005 |   🟡   | `sql/supabase-hardening.sql`, `sql/grants.sql`, `pnpm --filter @diu/db harden`, `docs/runbooks/supabase.md`. Not yet applied to a real Supabase project; replication connectivity decision documented, not made                                  |
+| R-006 |   ✅   | Zod env config, helmet/CORS/rate-limit (Valkey)/errors/metrics/pino, `/health`, `/ready`                                                                                                                                                         |
+| R-007 |   ✅   | scoring (v1 boundary table + S10/S12), shuffle, paper builder, ranking, violation policy, reconnect, RBAC policy matrix                                                                                                                          |
+| R-008 |   ✅   | Tokens, modern + institutional, light/dark/system (no flash), components, `/gallery` in the console                                                                                                                                              |
+| R-009 |   ✅   | Typed client, single-flight silent refresh, clock-offset median, TanStack Query setup                                                                                                                                                            |
 
 ## P1 — Core
 
