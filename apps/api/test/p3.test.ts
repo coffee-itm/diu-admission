@@ -319,12 +319,14 @@ describe('LAB mode, image render, storage (R-045, R-047, R-017, R-046)', () => {
     const ex = await openExam(env, admin.token, { renderMode: 'image' })
     // Three candidates: options are permuted per session, so (question x theme x session) are all distinct layouts,
     // i.e. 30 real Satori renders rather than cache hits.
-    const sessions = await Promise.all(
-      [0, 1, 2].map(async () => {
-        const c = await candidate(env)
-        return { c, s: await startSession(env, c, ex.examId, ex.slotId) }
-      }),
-    )
+    // Sequential: startSession moves the shared slot to the future, registers, then opens it "now". Run in parallel, one
+    // candidate's open could land between another's reset and register (EXAM_NOT_OPEN, "slot has already started").
+    const sessions: Array<{ c: Awaited<ReturnType<typeof candidate>>; s: Awaited<ReturnType<typeof startSession>> }> =
+      []
+    for (let k = 0; k < 3; k++) {
+      const c = await candidate(env)
+      sessions.push({ c, s: await startSession(env, c, ex.examId, ex.slotId) })
+    }
     const get = ({ c, s }: (typeof sessions)[number], i: number, dark: boolean) =>
       env.app.inject({
         method: 'GET',
