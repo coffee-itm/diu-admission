@@ -56,6 +56,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-27: a results release can't be applied twice (a concurrent duplicate or the overdue sweep now waits and becomes
+  a no-op), and a recompute runs at most once per exam at a time (a second request gets 409). Each recompute is atomic,
+  and a release waits for an in-flight recompute, so it publishes the recomputed scores.
 - R-062: the candidate landing page is prerendered at build time and hydrated, so on a slow 3G connection its content
   paints from the HTML (LCP 2.6 s → 1.4 s). A web font subset that the CSP blocked (it was inlined as a `data:` URI)
   now loads. Missing static assets return 404 instead of a cached HTML page, and console pages are no longer cached
@@ -101,4 +104,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) and D-27 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) and D-28 are open.

@@ -62,7 +62,18 @@ export async function executeRelease(ctx: Ctx, examId: string, actorId: string |
   if (!exam.releaseAt) throw new AppError('CONFLICT', 'No release time set')
   if (exam.releaseAt.getTime() > Date.now() + 1000) throw new AppError('CONFLICT', 'Release time has not arrived')
 
-  const { released, recipients } = await ctx.db.transaction(async (tx) => {
+  const done = await ctx.db.transaction(async (tx) => {
+    // Serialise per exam: a concurrent caller (double click, retry, the overdue sweep) blocks here until the first
+    // commits, then sees it released and writes nothing.
+    const [locked] = await tx.select().from(exams).where(eq(exams.id, examId)).for('no key update')
+    if (!locked) throw new AppError('NOT_FOUND', 'Exam not found')
+    // Wait out an in-flight recompute (blocking, same key as the recompute's try-lock) so the release publishes the
+    // recomputed scores. Lock order is exam row -> 7461003 -> results rows -> 7461001 for both, so no deadlock cycle.
+    await tx.execute(sql`select pg_advisory_xact_lock(7461003, hashtext(${examId}))`)
+    if (locked.status === 'results_released' || locked.releasedAt) return null
+    // The release time may have been changed between the pre-check and the lock; trust the locked row.
+    if (!locked.releaseAt) throw new AppError('CONFLICT', 'No release time set')
+    if (locked.releaseAt.getTime() > Date.now() + 1000) throw new AppError('CONFLICT', 'Release time has not arrived')
     // Still-active sessions can't exist after the last slot, but finalize defensively by refusing to release.
     const [{ active } = { active: 0 }] = await tx.execute<{ active: number }>(
       sql`select count(*)::int as active from app.sessions where exam_id = ${examId} and status = 'active'`,
@@ -88,7 +99,7 @@ export async function executeRelease(ctx: Ctx, examId: string, actorId: string |
     else
       await tx.insert(resultReleases).values({
         examId,
-        scheduledAt: exam.releaseAt!,
+        scheduledAt: locked.releaseAt,
         executedAt: now,
         executedBy: actorId,
         counts,
@@ -105,6 +116,8 @@ export async function executeRelease(ctx: Ctx, examId: string, actorId: string |
     const dq = new Set(flipped.filter((f) => f.disqualified).map((f) => f.candidateId))
     return { released: flipped.length, recipients: recipients.map((r) => ({ ...r, disqualified: dq.has(r.id) })) }
   })
+  if (!done) return { released: 0, already: true }
+  const { released, recipients } = done
 
   // Fan-out: one notification row + one job per candidate; the worker's limiter enforces EMAIL_RATE_PER_MIN.
   for (let i = 0; i < recipients.length; i += 500) {

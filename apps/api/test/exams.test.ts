@@ -313,3 +313,208 @@ describe('audit chain (§13.6)', () => {
     expect((await verifyAuditChain(env.ctx.db)).ok).toBe(true)
   })
 })
+
+/** Opens an exam, submits `n` candidates' sessions and moves the exam to "ready to release". */
+async function submittedExam(n: number) {
+  const ex = await openExam(env, admin.token)
+  for (const c of await Promise.all(Array.from({ length: n }, () => candidate(env)))) {
+    const s = await startSession(env, c, ex.examId, ex.slotId)
+    expect((await c.h.post(`/v1/sessions/${s.sessionId}/submit`, {}, c.token)).status).toBe(200)
+  }
+  await env.ctx.db
+    .update(examSlots)
+    .set({ startAt: new Date(Date.now() - 7200_000), endAt: new Date(Date.now() - 3600_000) })
+    .where(eq(examSlots.id, ex.slotId))
+  return ex
+}
+
+/** Holds a row lock inside an open transaction until `release()`; resolves once the lock is taken. */
+async function holdLock(query: ReturnType<typeof sql>) {
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  let taken!: () => void
+  const locked = new Promise<void>((r) => (taken = r))
+  const done = env.ctx.db.transaction(async (tx) => {
+    await tx.execute(query)
+    taken()
+    await gate
+  })
+  await locked
+  return { release, done }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+describe('single-run staff writes (D-27)', () => {
+  it('concurrent release executes write one release', async () => {
+    const ex = await submittedExam(3)
+    await env.ctx.db
+      .update(exams)
+      .set({ releaseAt: new Date(Date.now() - 1000) })
+      .where(eq(exams.id, ex.examId))
+    // Both callers pass the pre-check, then queue on the exam row lock held here.
+    const held = await holdLock(sql`select id from app.exams where id = ${ex.examId} for update`)
+    const calls = [executeRelease(env.ctx, ex.examId, admin.id), executeRelease(env.ctx, ex.examId)]
+    await sleep(300)
+    held.release()
+    await held.done
+    const out = await Promise.all(calls)
+    expect(out.filter((o) => o.already)).toHaveLength(1)
+    expect(out.find((o) => !o.already)!.released).toBe(3)
+    const [rel] = await env.ctx.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from app.result_releases where exam_id = ${ex.examId} and status = 'executed'`,
+    )
+    expect(rel!.n).toBe(1)
+    const [aud] = await env.ctx.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from app.audit_logs where action = 'release.execute' and entity_id = ${ex.examId}`,
+    )
+    expect(aud!.n).toBe(1)
+    const rows = await env.ctx.db.select({ status: results.status }).from(results).where(eq(results.examId, ex.examId))
+    expect(rows.map((r) => r.status)).toEqual(['released', 'released', 'released'])
+    const notes = await env.ctx.db.select().from(notifications).where(eq(notifications.examId, ex.examId))
+    expect(notes).toHaveLength(3)
+  })
+
+  it('concurrent release/execute requests with different keys release once', async () => {
+    const ex = await submittedExam(2)
+    await env.ctx.db
+      .update(exams)
+      .set({ releaseAt: new Date(Date.now() - 1000) })
+      .where(eq(exams.id, ex.examId))
+    const h = http(env.app, { client: 'console' })
+    const [a, b] = await Promise.all(
+      ['release-conc-0001', 'release-conc-0002'].map((k) =>
+        h.post(`/v1/exams/${ex.examId}/release/execute`, {}, admin.token, { 'idempotency-key': k }),
+      ),
+    )
+    expect([a!.status, b!.status]).toEqual([200, 200])
+    expect([a!.body.data.already, b!.body.data.already].sort()).toEqual([false, true])
+    const [aud] = await env.ctx.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from app.audit_logs where action = 'release.execute' and entity_id = ${ex.examId}`,
+    )
+    expect(aud!.n).toBe(1)
+  })
+
+  it('concurrent recompute: one runs, one 409', async () => {
+    const ex = await submittedExam(3)
+    const h = http(env.app, { client: 'console' })
+    // Stale stored scores, as after an answer-key fix: the recompute changes every result.
+    await env.ctx.db
+      .update(results)
+      .set({ percentage: 77, totalScore: 4, eligibility: 'ELIGIBLE' })
+      .where(eq(results.examId, ex.examId))
+    // Pin the first run inside its transaction (it blocks on this row lock when it updates) so the second overlaps.
+    const held = await holdLock(sql`select id from app.results where exam_id = ${ex.examId} limit 1 for update`)
+    const first = h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'key fixed' }, admin.token)
+    for (let i = 0; i < 100; i++) {
+      const [l] = await env.ctx.db.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and classid = 7461003 and granted`,
+      )
+      if (l!.n > 0) break
+      await sleep(50)
+    }
+    const second = await h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'key fixed again' }, admin.token)
+    expect(second.status).toBe(409)
+    expect(second.body.error.code).toBe('CONFLICT')
+    held.release()
+    await held.done
+    const ok = await first
+    expect(ok.status).toBe(200)
+    expect(ok.body.data).toEqual({ total: 3, changed: 3 })
+    const rows = await env.ctx.db.select().from(results).where(eq(results.examId, ex.examId))
+    for (const r of rows) {
+      expect(r.history).toHaveLength(1)
+      expect(Number(r.percentage)).toBe(0)
+    }
+    const [aud] = await env.ctx.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from app.audit_logs where action = 'results.recompute' and entity_id = ${ex.examId}`,
+    )
+    expect(aud!.n).toBe(1)
+    // The lock is released with the transaction: a later run is allowed (and finds nothing to change).
+    const again = await h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'check again' }, admin.token)
+    expect(again.body.data).toEqual({ total: 3, changed: 0 })
+  })
+
+  it('release waits for an in-flight recompute and publishes the recomputed scores', async () => {
+    const ex = await submittedExam(3)
+    const h = http(env.app, { client: 'console' })
+    await env.ctx.db
+      .update(results)
+      .set({ percentage: 77, totalScore: 4, eligibility: 'ELIGIBLE' })
+      .where(eq(results.examId, ex.examId))
+    await env.ctx.db
+      .update(exams)
+      .set({ releaseAt: new Date(Date.now() - 1000) })
+      .where(eq(exams.id, ex.examId))
+    const advisory = async (granted: boolean) => {
+      for (let i = 0; i < 100; i++) {
+        const [l] = await env.ctx.db.execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and classid = 7461003 and granted = ${granted}`,
+        )
+        if (l!.n > 0) return true
+        await sleep(50)
+      }
+      return false
+    }
+    // Pin the recompute mid-run: it holds 7461003 and blocks updating a row this side transaction holds.
+    const held = await holdLock(sql`select id from app.results where exam_id = ${ex.examId} limit 1 for update`)
+    const recompute = h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'key fixed' }, admin.token)
+    expect(await advisory(true)).toBe(true)
+    // The release queues behind the recompute (exam row lock taken, advisory lock not granted).
+    const release = executeRelease(env.ctx, ex.examId, admin.id)
+    expect(await advisory(false)).toBe(true)
+    held.release()
+    await held.done
+    const [rec, rel] = await Promise.all([recompute, release])
+    expect(rec.status).toBe(200)
+    expect(rec.body.data).toEqual({ total: 3, changed: 3 })
+    expect(rel).toMatchObject({ released: 3, already: false })
+    const rows = await env.ctx.db.select().from(results).where(eq(results.examId, ex.examId))
+    for (const r of rows) {
+      expect(r.status).toBe('released')
+      expect(Number(r.percentage)).toBe(0)
+      expect(r.history).toHaveLength(1)
+    }
+  })
+
+  it('recompute is atomic', async () => {
+    const ex = await submittedExam(3)
+    const h = http(env.app, { client: 'console' })
+    await env.ctx.db
+      .update(results)
+      .set({ percentage: 77, totalScore: 4, eligibility: 'ELIGIBLE' })
+      .where(eq(results.examId, ex.examId))
+    // Fails the second history-appending update of the run, whichever row it is.
+    await env.ctx.db.execute(sql`
+      create or replace function app.d27_fail_second() returns trigger language plpgsql as $$
+      begin
+        if new.exam_id = '${sql.raw(ex.examId)}' and jsonb_array_length(new.history) > 0
+          and (select count(*) from app.results where exam_id = new.exam_id and jsonb_array_length(history) > 0) >= 1
+        then raise exception 'd27 injected failure'; end if;
+        return new;
+      end $$`)
+    await env.ctx.db.execute(sql`drop trigger if exists d27_fail_second on app.results`)
+    await env.ctx.db.execute(
+      sql`create trigger d27_fail_second before update on app.results for each row execute function app.d27_fail_second()`,
+    )
+    try {
+      const r = await h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'will fail' }, admin.token)
+      expect(r.status).toBe(500)
+    } finally {
+      await env.ctx.db.execute(sql`drop trigger d27_fail_second on app.results`)
+      await env.ctx.db.execute(sql`drop function app.d27_fail_second()`)
+    }
+    const rows = await env.ctx.db.select().from(results).where(eq(results.examId, ex.examId))
+    for (const row of rows) {
+      expect(row.history).toHaveLength(0)
+      expect(Number(row.percentage)).toBe(77)
+    }
+    const [aud] = await env.ctx.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from app.audit_logs where action = 'results.recompute' and entity_id = ${ex.examId}`,
+    )
+    expect(aud!.n).toBe(0)
+    // Nothing is left locked: the next run succeeds.
+    const ok = await h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'retry' }, admin.token)
+    expect(ok.body.data).toEqual({ total: 3, changed: 3 })
+  })
+})
