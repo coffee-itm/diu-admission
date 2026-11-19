@@ -62,7 +62,7 @@ jobs:
       - name: SBOM (Syft)
         uses: anchore/sbom-action@v0
         with:
-          {
-            image: 'ghcr.io/${{ github.repository_owner }}/diu/${{ matrix.image }}:${{ github.sha }}',
-            format: spdx-json,
-          }
+          image: ghcr.io/${{ github.repository_owner }}/diu/${{ matrix.image }}:${{ github.sha }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.image }}.spdx.json
+          upload-artifact: false

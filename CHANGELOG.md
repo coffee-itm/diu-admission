@@ -46,6 +46,12 @@ All notable changes to this project are documented here. The format follows
 - `EMAIL_DRIVER` accepts only `smtp` | `console`. Use SES through its SMTP credentials (D-06c).
 - The whole repository is now Prettier-formatted, so the `lint-staged` check passes (D-16).
 
+### Security
+
+- Container images pass the CI Trivy gate (no fixable HIGH/CRITICAL): the api/worker runtime images no longer ship
+  npm/npx/corepack/yarn, all images apply Alpine updates at build time, and the web image runs Caddy 2.11.9 rebuilt with
+  Go 1.27.4 and `golang.org/x/net` v0.62.0 (D-22).
+
 ### Fixed
 
 - D-01: the session event hash chain forked after staff actions.
@@ -70,5 +76,5 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-11, D-18, D-22,
-D-23 and D-24 are open. The CI `images` job (Trivy/Syft) is red (D-22).
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-11, D-18, D-23
+and D-24 are open.

@@ -1,6 +1,6 @@
 # pg_dump + zstd + age + rclone with cron (§9 layer 3).
 FROM postgres:17-alpine
-RUN apk add --no-cache zstd age rclone tini bash curl redis
+RUN apk upgrade --no-cache && apk add --no-cache zstd age rclone tini bash curl redis
 COPY infra/backup/*.sh /usr/local/bin/
 # gosu ships with the postgres image for its server entrypoint, which this client-only image never uses;
 # its old Go stdlib fails the Trivy gate.
