@@ -53,7 +53,7 @@ All notable changes to this project are documented here. The format follows
 - D-04: concurrent deadline extends could lose an update.
 - D-05: answers arriving during finalize went unscored.
 - D-07: transient WS errors dropped messages.
-- D-12: wrong end screen after a forced close.
+- D-12: wrong end screen after a forced close (verified end to end: E2E J1–J5).
 - D-13: partial close and audit counts.
 - D-14: lost auto-terminate decisions.
 - D-17: missed offline detection after a failed finalize.
@@ -61,5 +61,5 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-10, D-11, D-15
-and D-18 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-10, D-11, D-15,
+D-18, D-19, D-20, D-21 and D-22 are open. The CI `images` job (Trivy/Syft) is red (D-22).
