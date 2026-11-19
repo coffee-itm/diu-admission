@@ -1,7 +1,8 @@
 import fp from 'fastify-plugin'
 import client from 'prom-client'
+import { registry } from '../core/metrics'
 
-export const registry = new client.Registry()
+export { registry }
 client.collectDefaultMetrics({ register: registry })
 export const httpDuration = new client.Histogram({
   name: 'http_request_duration_seconds',

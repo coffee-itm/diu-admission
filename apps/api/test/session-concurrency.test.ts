@@ -12,7 +12,9 @@ import {
   runFinalizeJob,
 } from '../src/core/finalize'
 import { K } from '../src/core/keys'
-import { getAnswers, type PaperEntry } from '../src/core/sessions'
+import { sessionLockLost } from '../src/core/metrics'
+import { withSessionLock } from '../src/core/sessionLock'
+import { ensureHot, getAnswers, type PaperEntry } from '../src/core/sessions'
 import {
   candidate,
   createAdmin,
@@ -817,4 +819,70 @@ describe('pending decisions (D-19…D-21)', () => {
     expect(w2.inbox.some((m) => m.t === 'error')).toBe(false)
     expect((await sessionRow(A, s.sessionId)).status).toBe('expired')
   }, 30_000)
+})
+
+describe('lock lease + rehydrated TTL (D-08, D-09)', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const lostCount = async () => (await sessionLockLost.get()).values[0]?.value ?? 0
+
+  it('D-08: a long lock holder keeps the lease', async () => {
+    const id = `lease-${Date.now()}`
+    const holder = withSessionLock(A.ctx, id, () => sleep(1000), { ttlMs: 300 })
+    await sleep(50)
+    await expect(withSessionLock(A.ctx, id, async () => 'x', { ttlMs: 300, waitMs: 400 })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
+    await sleep(400) // well past the original TTL: still held
+    expect(await A.ctx.redis.exists(K.lock(id))).toBe(1)
+    await holder
+    expect(await A.ctx.redis.exists(K.lock(id))).toBe(0)
+  }, 10_000)
+
+  it('D-08: a lost lease is reported', async () => {
+    const id = `lost-${Date.now()}`
+    const before = await lostCount()
+    await withSessionLock(
+      A.ctx,
+      id,
+      async () => {
+        await A.ctx.redis.del(K.lock(id))
+        await sleep(400)
+      },
+      { ttlMs: 200 },
+    )
+    expect(await lostCount()).toBe(before + 1)
+  }, 10_000)
+
+  it('D-09: rehydrated terminal sessions expire, active ones do not', async () => {
+    const c = await candidate(A)
+    const s = await startSession(A, c, exam.examId, exam.slotId)
+    const keys = (id: string) => [K.meta(id), K.paper(id), K.answers(id), K.counts(id)]
+    const active = await candidate(A)
+    const sa = await startSession(A, active, exam.examId, exam.slotId)
+    const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
+    const sig = signer(s.sessionKey)
+    const st = await c.h.patch(
+      `/v1/sessions/${s.sessionId}/state`,
+      {
+        messages: [
+          sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[0].id, timeMs: 3000 }),
+          sig.next({ t: 'event', type: 'tab_hidden', clientTs: Date.now(), data: {} }), // the counts hash needs a violation
+        ],
+      },
+      c.token,
+    )
+    expect(st.status).toBe(200)
+    await finalizeSession(A.ctx, s.sessionId, 'submitted')
+    await A.ctx.redis.del(...keys(s.sessionId))
+    await ensureHot(A.ctx, s.sessionId)
+    for (const k of keys(s.sessionId)) {
+      const ttl = await A.ctx.redis.ttl(k)
+      expect(ttl, k).toBeGreaterThan(0)
+      expect(ttl, k).toBeLessThanOrEqual(3600)
+    }
+    await A.ctx.redis.del(...keys(sa.sessionId))
+    await ensureHot(A.ctx, sa.sessionId)
+    expect(await A.ctx.redis.ttl(K.meta(sa.sessionId))).toBe(-1)
+    expect(await A.ctx.redis.ttl(K.paper(sa.sessionId))).toBe(-1)
+  }, 20_000)
 })

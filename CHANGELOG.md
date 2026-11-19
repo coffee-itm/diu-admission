@@ -54,6 +54,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-08: the per-session lock renews its lease while held, and reports a lost lease (`session_lock_lost_total`; also
+  `session_lock_wait_seconds`, on both the API and the worker). D-09: sessions that have ended and are reloaded into
+  Valkey now expire after an hour instead of staying forever.
 - D-01: the session event hash chain forked after staff actions.
 - D-02: a flaky analytics integration test.
 - D-03: per-session serialization of state writes.
@@ -76,5 +79,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-11, D-18, D-23
-and D-24 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11, D-18, D-23 and D-24 are open.

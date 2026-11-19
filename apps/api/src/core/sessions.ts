@@ -156,6 +156,8 @@ export async function ensureHot(ctx: Ctx, sessionId: string): Promise<HotMeta> {
     )
   const counts = Object.entries(s.violationCounts ?? {}).filter(([, n]) => n > 0)
   if (counts.length) m.hset(K.counts(sessionId), Object.fromEntries(counts.map(([k, v]) => [k, String(v)])))
+  // Terminal sessions rehydrated for reads must not linger in Valkey (same 1 h as finalize's closeHot).
+  if (s.status !== 'active') for (const k of [K.meta, K.paper, K.answers, K.counts]) m.expire(k(sessionId), 3600)
   await m.exec()
   return parseMeta(meta)
 }

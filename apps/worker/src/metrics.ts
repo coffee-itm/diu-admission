@@ -1,11 +1,14 @@
 import { createServer } from 'node:http'
 import type { Queue } from 'bullmq'
 import client from 'prom-client'
-import type { Ctx } from '@diu/api/core'
+import { sessionLockLost, sessionLockWait, type Ctx } from '@diu/api/core'
 
 // Worker metrics for Prometheus (§19): queue depth + failures, scraped on the internal network only.
 const registry = new client.Registry()
 client.collectDefaultMetrics({ register: registry, prefix: 'worker_' })
+// Session-lock health (D-08) from worker-run finalizes (expiry sweep, queued policy decisions).
+registry.registerMetric(sessionLockLost)
+registry.registerMetric(sessionLockWait)
 export const queueDepth = new client.Gauge({
   name: 'queue_jobs',
   help: 'BullMQ jobs by queue and state',
