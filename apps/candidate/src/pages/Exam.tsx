@@ -120,16 +120,32 @@ function ExamScreen() {
     }
   }, [session.webcamRequired, session.sessionId])
 
-  // render_mode = image: fetch the server-rendered PNG (bearer auth → blob URL).
+  // render_mode = image: fetch the server-rendered PNG (bearer auth → blob URL). A busy server answers 503/429 with
+  // Retry-After (D-25): retry those and network errors with backoff; other statuses (403, 404, …) are final.
   useEffect(() => {
     if (session.renderMode !== 'image' || rendered[s.index]) return
     const dark = document.documentElement.dataset.theme === 'dark'
-    fetch(`/v1/sessions/${session.sessionId}/questions/${s.index}/image${dark ? '?dark=true' : ''}`, {
-      headers: { authorization: `Bearer ${api.accessToken}`, 'x-client': 'candidate' },
-    })
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((b) => b && setRendered((m) => ({ ...m, [s.index]: URL.createObjectURL(b) })))
-      .catch(() => undefined)
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = (attempt: number): void => {
+      fetch(`/v1/sessions/${session.sessionId}/questions/${s.index}/image${dark ? '?dark=true' : ''}`, {
+        headers: { authorization: `Bearer ${api.accessToken}`, 'x-client': 'candidate' },
+      })
+        .then((r) => {
+          if (r.ok) return r.blob()
+          throw Object.assign(new Error('image'), { status: r.status })
+        })
+        .then((b) => !stopped && setRendered((m) => ({ ...m, [s.index]: URL.createObjectURL(b) })))
+        .catch((e: { status?: number }) => {
+          const retryable = e.status === undefined || e.status === 429 || e.status >= 500
+          if (!stopped && retryable && attempt < 6) timer = setTimeout(() => load(attempt + 1), 1000 * 2 ** attempt)
+        })
+    }
+    load(0)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [session.renderMode, session.sessionId, s.index, rendered])
 
   // Load current question, prefetch only the next (§11.2).

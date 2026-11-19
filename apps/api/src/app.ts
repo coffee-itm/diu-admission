@@ -36,6 +36,7 @@ import analyticsRoutes from './modules/analytics/routes'
 import systemRoutes from './modules/system/routes'
 import aiRoutes from './modules/ai/routes'
 import { startFanout } from './modules/sessions/fanout'
+import { closeRenderPool } from './lib/renderPool'
 
 // OpenAPI tag per module: the first path segment under /v1 (anything not listed keeps its own segment).
 const TAGS: Record<string, string> = {
@@ -214,5 +215,6 @@ export async function buildApp(
     await ctx.storage.ensureBucket().catch((err) => ctx.log.warn({ err }, 'storage bucket check failed'))
   const stopFanout = await startFanout(app)
   app.addHook('onClose', async () => stopFanout())
+  app.addHook('onClose', closeRenderPool)
   return app
 }

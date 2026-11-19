@@ -56,6 +56,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-25: image-mode questions (`render_mode = image`) are rendered in a worker-thread pool with byte-bounded layout
+  caches, so a burst of image fetches no longer stalls the API for everyone (event-loop max ~17 ms during 30 concurrent
+  renders). New settings `RENDER_WORKERS` (defaults to the container's CPU quota − 1) and `RENDER_QUEUE_MAX`. Load
+  shedding answers a retryable 503 `RATE_LIMITED` with `Retry-After` instead of a 500, and the candidate app retries
+  question images.
 - D-18: the OpenAPI document marks public routes (health, sign-up, login, 2FA, password reset, public programs,
   invitations) as needing no token, and describes refresh/logout as using the refresh cookie.
 - D-08: the per-session lock renews its lease while held, and reports a lost lease (`session_lock_lost_total`; also
@@ -83,5 +88,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place), D-23, D-24
-and D-25 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place), D-23 and D-24 are open.

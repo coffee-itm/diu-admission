@@ -13,7 +13,10 @@ export default fp(async (app) => {
         serverTime: new Date().toISOString(),
       })
 
-    if (err instanceof AppError) return send(err.status, err.code, err.message, err.details)
+    if (err instanceof AppError) {
+      if (err.status === 503) reply.header('retry-after', '1') // load shedding is retryable
+      return send(err.status, err.code, err.message, err.details)
+    }
     if (hasZodFastifySchemaValidationErrors(err))
       return send(
         400,
@@ -27,6 +30,11 @@ export default fp(async (app) => {
       return send(500, 'INTERNAL', 'Internal error')
     }
     const e = err as { statusCode?: number; code?: string; message?: string }
+    // @fastify/under-pressure shed the request (event loop / heap): retryable, and the candidate client retries 5xx.
+    if (e.statusCode === 503 || e.code === 'FST_UNDER_PRESSURE') {
+      reply.header('retry-after', '1')
+      return send(503, 'RATE_LIMITED', 'Server is busy, retry shortly')
+    }
     if (e.statusCode === 429) return send(429, 'RATE_LIMITED', 'Too many requests, slow down')
     if (e.statusCode === 404) return send(404, 'NOT_FOUND', 'Not found')
     if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500)

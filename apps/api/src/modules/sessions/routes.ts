@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { and, desc, eq, exams, sessions } from '@diu/db'
 import { proctorSnapshots } from '@diu/db'
 import { qsBool } from '@diu/schemas'
-import { renderQuestionPng } from '../../lib/renderQuestion'
+import { renderInPool } from '../../lib/renderPool'
 import { candidateQuestion, restStateBody, sessionState, startSessionBody, startSessionResponse } from '@diu/schemas'
 import { finalizeOrQueue, finalizeSession } from '../../core/finalize'
 import { K } from '../../core/keys'
@@ -121,11 +121,15 @@ const routes: FastifyPluginAsyncZod = async (app) => {
       if ((await ctx.redis.incr(K.qrate(req.params.id, minute))) > QUESTION_FETCH_PER_MIN * 2)
         throw new AppError('RATE_LIMITED', 'Slow down')
       const c = await questionContent(ctx, req.params.id, req.params.index)
-      const png = await renderQuestionPng({
-        ...c,
-        watermark: `C-${meta.candidateId.slice(-6).toUpperCase()} · S-${req.params.id.slice(-6).toUpperCase()}`,
-        dark: req.query.dark,
-      })
+      const png = await renderInPool(
+        {
+          ...c,
+          watermark: `C-${meta.candidateId.slice(-6).toUpperCase()} · S-${req.params.id.slice(-6).toUpperCase()}`,
+          dark: req.query.dark,
+        },
+        ctx.config.RENDER_WORKERS,
+        ctx.config.RENDER_QUEUE_MAX,
+      )
       reply.header('content-type', 'image/png').header('cache-control', 'private, no-store')
       return reply.send(png)
     },

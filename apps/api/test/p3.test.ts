@@ -1,7 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { createHash } from 'node:crypto'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditAnchors, eq, exams, questions, results, sessionAnswers, sessions, sql } from '@diu/db'
+import errorsPlugin from '../src/plugins/errors'
+import { AppError } from '../src/lib/errors'
 import { anchorAudit, verifyAuditWithAnchors } from '../src/core/anchors'
 import { computeItemStats, detectCollusion } from '../src/core/analysis'
 import { expireOverdue, flushDirty } from '../src/core/finalize'
@@ -310,6 +313,67 @@ describe('LAB mode, image render, storage (R-045, R-047, R-017, R-046)', () => {
     })
     expect(img.headers['content-type']).toBe('image/png')
     expect(img.rawPayload.subarray(1, 4).toString()).toBe('PNG')
+  })
+
+  it('image renders do not block the event loop', async () => {
+    const ex = await openExam(env, admin.token, { renderMode: 'image' })
+    // Three candidates: options are permuted per session, so (question x theme x session) are all distinct layouts,
+    // i.e. 30 real Satori renders rather than cache hits.
+    const sessions = await Promise.all(
+      [0, 1, 2].map(async () => {
+        const c = await candidate(env)
+        return { c, s: await startSession(env, c, ex.examId, ex.slotId) }
+      }),
+    )
+    const get = ({ c, s }: (typeof sessions)[number], i: number, dark: boolean) =>
+      env.app.inject({
+        method: 'GET',
+        url: `/v1/sessions/${s.sessionId}/questions/${i}/image?dark=${dark}`,
+        headers: { authorization: `Bearer ${c.token}`, 'x-client': 'candidate' },
+      })
+    await get(sessions[0]!, 0, false) // start the pool (worker spawn + font load are one-off costs)
+    const loop = monitorEventLoopDelay({ resolution: 10 })
+    loop.enable()
+    const imgs = await Promise.all(
+      sessions.flatMap((x) => [0, 1, 2, 3, 4].flatMap((i) => [get(x, i, false), get(x, i, true)])),
+    )
+    loop.disable()
+    expect(imgs).toHaveLength(30)
+    for (const r of imgs) {
+      expect(r.statusCode).toBe(200)
+      expect(r.headers['content-type']).toBe('image/png')
+    }
+    // Rendered on the loop (RENDER_WORKERS=0) these 30 renders keep it busy for seconds: measured mean delay 54 ms and
+    // max ~100-200 ms, vs mean ~10.9 ms (the 10 ms sampling resolution) and max ~17 ms with the worker pool. Histogram
+    // values are nanoseconds. A single render is only ~100 ms, so the max alone can't see back-to-back blocking; the mean can.
+    expect(loop.max / 1e6).toBeLessThan(250)
+    expect(loop.mean / 1e6).toBeLessThan(30) // headroom for a loaded CI runner; inline rendering measured 54 ms
+  })
+
+  it('maps @fastify/under-pressure rejections to a retryable 503', async () => {
+    const app = Fastify()
+    await app.register(errorsPlugin)
+    app.get('/busy', async () => {
+      throw Object.assign(new Error('Service Unavailable'), { statusCode: 503, code: 'FST_UNDER_PRESSURE' })
+    })
+    const res = await app.inject({ method: 'GET', url: '/busy' })
+    expect(res.statusCode).toBe(503)
+    expect(res.json().error.code).toBe('RATE_LIMITED')
+    expect(res.headers['retry-after']).toBe('1')
+    await app.close()
+  })
+
+  it('maps a full render queue (AppError RATE_LIMITED, status 503) to 503 with Retry-After', async () => {
+    const app = Fastify()
+    await app.register(errorsPlugin)
+    app.get('/full', async () => {
+      throw new AppError('RATE_LIMITED', 'Server is busy, retry shortly', undefined, 503)
+    })
+    const res = await app.inject({ method: 'GET', url: '/full' })
+    expect(res.statusCode).toBe(503)
+    expect(res.json().error.code).toBe('RATE_LIMITED')
+    expect(res.headers['retry-after']).toBe('1')
+    await app.close()
   })
 
   it('question image + webcam snapshot uploads go through presigned URLs', async () => {

@@ -1,6 +1,10 @@
 import { z } from 'zod'
+import { renderWorkerDefault } from './lib/cpus'
 
 const bool = z.union([z.boolean(), z.string()]).transform((v) => v === true || v === 'true' || v === '1')
+
+/** An empty env var (`FOO=` in .env / compose) counts as unset, not as 0. */
+const emptyAsUnset = (v: unknown) => (v === '' ? undefined : v)
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -40,6 +44,18 @@ const schema = z.object({
     .transform((v): boolean | string | number =>
       v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? Number(v) : v,
     ),
+  /** Worker threads rendering question images (render_mode = image). 0 = render inline on the event loop. Default: usable CPUs (container limit aware) - 1. */
+  RENDER_WORKERS: z.preprocess(
+    emptyAsUnset,
+    z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(64)
+      .default(() => renderWorkerDefault()),
+  ),
+  /** Image renders allowed to wait for a free worker; beyond that the API answers 503 RATE_LIMITED + Retry-After. */
+  RENDER_QUEUE_MAX: z.preprocess(emptyAsUnset, z.coerce.number().int().min(1).max(10_000).default(200)),
   RUN_MIGRATIONS: bool.default(false),
   /** Cloudflare Turnstile: when set, register/login/forgot require a valid token (fail closed). */
   TURNSTILE_SECRET: z.string().optional(),

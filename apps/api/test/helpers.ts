@@ -21,6 +21,7 @@ export function testConfig() {
     LOG_LEVEL: process.env.TEST_LOG_LEVEL ?? 'silent',
     ARGON2_MEMORY_KIB: '4096',
     TRUST_PROXY: 'loopback,linklocal,uniquelocal',
+    ...(process.env.RENDER_WORKERS !== undefined ? { RENDER_WORKERS: process.env.RENDER_WORKERS } : {}),
     ...(process.env.TEST_S3_ENDPOINT
       ? {
           S3_ENDPOINT: process.env.TEST_S3_ENDPOINT,

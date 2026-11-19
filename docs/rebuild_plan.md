@@ -1157,6 +1157,10 @@ REPLICATION_SOURCE_URL=        # direct connection for the subscription (replica
 VALKEY_URL=redis://:password@valkey:6379
 FLUSH_INTERVAL_MS=10000
 
+# question images (R-047)
+RENDER_WORKERS=                # worker threads rendering render_mode=image PNGs; default usable CPUs (cgroup-aware) - 1, 0 = inline, empty = default
+RENDER_QUEUE_MAX=              # image renders allowed to wait for a worker; default 200, beyond that 503 RATE_LIMITED + Retry-After
+
 # storage (Cloudflare R2)
 S3_ENDPOINT=
 S3_REGION=auto
