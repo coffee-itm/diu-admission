@@ -65,4 +65,26 @@ test.describe('J1 candidate', () => {
     await expect(page.locator('#grid-1')).toHaveAttribute('aria-label', /answered/)
     await expect(page.locator('#grid-2')).not.toHaveAttribute('aria-label', /answered/)
   })
+
+  test('a transient 503 on submit is retried and the submit still completes (D-10)', async ({ page }) => {
+    test.skip(test.info().project.name !== 'desktop', 'submit button in the side panel is desktop-only')
+    await signUpCandidate(page)
+    await registerAndStart(page, exam.examId, exam.slotId)
+    await page.getByTestId('option-0').click()
+    let calls = 0
+    await page.route('**/v1/sessions/*/submit', (route) => {
+      calls++
+      return calls === 1
+        ? route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: { code: 'INTERNAL', message: 'Temporarily unavailable' } }),
+          })
+        : route.continue()
+    })
+    await page.getByTestId('submit-open').click()
+    await page.getByTestId('submit-confirm').click()
+    await expect(page.getByTestId('submitted')).toContainText('Results will be published on', { timeout: 20_000 })
+    expect(calls).toBeGreaterThanOrEqual(2)
+  })
 })

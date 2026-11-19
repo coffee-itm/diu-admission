@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
-import type { CandidateQuestion, ServerMessage, StartSessionResponse } from '@diu/schemas'
+import { DEADLINE_GRACE_MS } from '@diu/domain'
+import type { CandidateQuestion, ServerMessage, SessionState, StartSessionResponse } from '@diu/schemas'
 import { api, ApiError } from '../../lib/api'
 import { deviceId } from '../../lib/device'
 import { startDetectors } from '../integrity/detectors'
@@ -68,22 +69,63 @@ export function goTo(index: number) {
 // One Idempotency-Key per submit action; retries (auto-submit at 0, a second click after a network error) reuse it.
 const submitKeys = new Map<string, string>()
 
+const RETRY_MS = [1000, 2000, 4000, 8000] // ≈15 s, inside the server's 30 s deadline grace
+const STUCK_RETRY_MS = 10_000
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** Worth retrying: busy/finalizing (409), timeouts, rate limits, server errors and network failures. */
+const retryable = (e: unknown) =>
+  e instanceof ApiError && (e.code === 'NETWORK' || [408, 409, 429].includes(e.status) || e.status >= 500)
+
 export async function submitExam() {
   const s = useExam.getState().session
   if (!s) return null
-  const messages = (await channel?.drain()) ?? []
   const idempotencyKey = submitKeys.get(s.sessionId) ?? crypto.randomUUID()
   submitKeys.set(s.sessionId, idempotencyKey)
-  const r = await api.post<{ submitted: boolean; releaseAt: string | null }>(
-    `/sessions/${s.sessionId}/submit`,
-    messages.length ? { messages } : {},
-    { idempotencyKey },
-  )
-  await channel?.clear()
-  channel?.stop()
-  channel = null
-  useExam.getState().end({ kind: 'submitted' })
-  return r
+  const ch = channel
+  ch?.pause() // no heartbeat/REST 410 may race the submit: the server's "ended" is ambiguous until it settles
+  for (let attempt = 0; ; attempt++) {
+    // Re-drain on every attempt: the server ignores body changes for a key it has seen, but a first try may not have landed.
+    const messages = (await channel?.drain()) ?? []
+    try {
+      const r = await api.post<{ submitted: boolean; releaseAt: string | null }>(
+        `/sessions/${s.sessionId}/submit`,
+        messages.length ? { messages } : {},
+        { idempotencyKey },
+      )
+      await channel?.clear()
+      channel?.stop()
+      channel = null
+      useExam.getState().end({ kind: 'submitted' })
+      return r
+    } catch (e) {
+      if (attempt >= RETRY_MS.length || !retryable(e)) {
+        ch?.resume()
+        throw e
+      }
+      await sleep(RETRY_MS[attempt]!)
+    }
+  }
+}
+
+/**
+ * Auto-submit at timer 0: never swallow a failure. `onStuck` fires when the retries are exhausted (show "finishing
+ * your submission"); we keep trying until deadline + grace, after which the server sweep has finalized it. Passes
+ * are ~25 s apart (≈15 s of inner backoff + a 10 s sleep).
+ */
+export async function autoSubmit(onStuck: () => void) {
+  for (;;) {
+    try {
+      await submitExam()
+      return
+    } catch (e) {
+      const st = useExam.getState()
+      if (st.ended) return
+      if (e instanceof ApiError && e.status === 410) return onServer({ t: 'error', code: e.code, message: e.message })
+      onStuck()
+      if (api.clock.now() > st.deadline + DEADLINE_GRACE_MS) return st.end({ kind: 'expired' })
+      await sleep(STUCK_RETRY_MS)
+    }
+  }
 }
 
 /** Server -> client messages. The first outcome (submitted/terminated/expired/kicked) wins; later ones are ignored by the store. */
@@ -145,6 +187,8 @@ export function useExamEngine(active: boolean) {
       onServer,
       onStatus: (s, p) => useExam.getState().setStatus(s, p),
       restFlush: (messages) => api.patch(`/sessions/${session.sessionId}/state`, { messages }),
+      fetchStatus: () =>
+        api.get<SessionState>(`/sessions/current?exam=${encodeURIComponent(session.examId)}`).then((r) => r.status),
     })
     void channel.start()
     const stopDetectors = startDetectors({

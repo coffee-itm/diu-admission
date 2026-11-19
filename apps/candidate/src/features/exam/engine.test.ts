@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { onServer } from './engine'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '../../lib/api'
+import { onServer, submitExam } from './engine'
 import { useExam } from './store'
 
 describe('onServer end-of-life messages (D-12)', () => {
@@ -15,5 +16,59 @@ describe('onServer end-of-life messages (D-12)', () => {
     onServer({ t: 'terminated', reason: 'Terminated by staff: cheating' })
     onServer({ t: 'error', code: 'SESSION_TERMINATED', message: 'This exam session has ended' })
     expect(useExam.getState().ended).toEqual({ kind: 'terminated', reason: 'Terminated by staff: cheating' })
+  })
+})
+
+describe('submitExam retries (D-10)', () => {
+  const session = {
+    sessionId: 'sess-1',
+    sessionKey: 'k',
+    examId: 'e',
+    deadlineAt: new Date().toISOString(),
+    remaining: {},
+    items: [],
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    useExam.getState().reset()
+    useExam.getState().init(session as never)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('retries a 409 with the same Idempotency-Key and resolves once', async () => {
+    const post = vi
+      .spyOn(api, 'post')
+      .mockRejectedValueOnce(new ApiError(409, 'CONFLICT', 'busy'))
+      .mockResolvedValueOnce({ submitted: true, releaseAt: null })
+    const p = submitExam()
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(p).resolves.toEqual({ submitted: true, releaseAt: null })
+    expect(post).toHaveBeenCalledTimes(2)
+    const keys = post.mock.calls.map((c) => (c[2] as { idempotencyKey: string }).idempotencyKey)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
+    expect(useExam.getState().ended).toEqual({ kind: 'submitted' })
+  })
+
+  it.each([
+    ['5xx', new ApiError(503, 'INTERNAL', 'down')],
+    ['network error', new ApiError(0, 'NETWORK', 'Network error')],
+  ])('retries a %s up to four times, then throws', async (_name, err) => {
+    const post = vi.spyOn(api, 'post').mockRejectedValue(err)
+    const p = submitExam()
+    const settled = p.catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await settled).toBeInstanceOf(ApiError)
+    expect(post).toHaveBeenCalledTimes(5)
+    expect(useExam.getState().ended).toBeNull()
+  })
+
+  it('does not retry a 403', async () => {
+    const post = vi.spyOn(api, 'post').mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'no'))
+    await expect(submitExam()).rejects.toMatchObject({ status: 403 })
+    expect(post).toHaveBeenCalledTimes(1)
   })
 })

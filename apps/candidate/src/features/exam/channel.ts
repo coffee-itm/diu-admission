@@ -1,4 +1,5 @@
 import { del, get, set } from 'idb-keyval'
+import { ApiError } from '@diu/api-client'
 import type { ServerMessage } from '@diu/schemas'
 import { hmacSigner } from './crypto'
 
@@ -30,6 +31,8 @@ export interface ChannelOptions {
   onServer: (m: ServerMessage) => void
   onStatus: (s: ChannelStatus, pending: number) => void
   restFlush: (messages: Array<{ p: string; mac: string }>) => Promise<{ acks: number[]; messages: ServerMessage[] }>
+  /** The session's true status. REST 410 is ambiguous (the server says "ended" for submitted, expired and terminated alike). */
+  fetchStatus?: () => Promise<string>
   wsUrl?: string
 }
 
@@ -57,6 +60,8 @@ export class ExamChannel {
   private offlineEvents: Array<{ type: string; at: number }> = []
   private offlineLog: OfflineEntry[] = []
   private closed = false
+  private paused = false
+  private pausedRest = false
   private readonly qKey: string
   private readonly seqKey: string
   private readonly logKey: string
@@ -102,6 +107,28 @@ export class ExamChannel {
     this.ws?.close()
   }
 
+  /** Silences the heartbeat and REST timers (a final submit is in flight and must not race a 410 from them). */
+  pause() {
+    if (this.paused || this.closed) return
+    this.paused = true
+    this.pausedRest = !!this.restTimer
+    if (this.hbTimer) clearInterval(this.hbTimer)
+    this.hbTimer = null
+    if (this.restTimer) clearInterval(this.restTimer)
+    this.restTimer = null
+  }
+
+  /** Undoes `pause()` (the submit failed and the exam goes on). */
+  resume() {
+    if (!this.paused || this.closed) return
+    this.paused = false
+    this.hbTimer = setInterval(() => this.heartbeat(), HEARTBEAT_MS)
+    // enterFallback() may already have started a timer while paused; never stack a second one.
+    if (this.pausedRest && this.status !== 'online' && !this.restTimer)
+      this.restTimer = setInterval(() => void this.restSend([]), 3000)
+    this.pausedRest = false
+  }
+
   /** Queues, signs and (if connected) sends a message. Ordering is preserved. */
   send(m: OutMessage) {
     this.chain = this.chain
@@ -117,7 +144,7 @@ export class ExamChannel {
         if (this.offlineSince && m.t === 'event') this.offlineEvents.push({ type: m.type, at: Date.now() })
         if (this.ws?.readyState === WebSocket.OPEN && this.status === 'online')
           this.ws.send(JSON.stringify({ p: msg.p, mac: msg.mac }))
-        else if (this.status === 'fallback' && m.t === 'hb') await this.restSend([msg])
+        else if (this.restTimer && this.status !== 'online' && m.t === 'hb') await this.restSend([msg])
         this.emitStatus()
       })
       .catch((err) => {
@@ -174,7 +201,8 @@ export class ExamChannel {
   }
 
   private heartbeat() {
-    if (this.status !== 'online' && this.status !== 'fallback') return
+    if (this.paused) return
+    if (this.status !== 'online' && this.status !== 'fallback' && !(this.status === 'offline' && this.restTimer)) return
     void this.send({
       t: 'hb',
       clientTs: Date.now(),
@@ -269,6 +297,7 @@ export class ExamChannel {
   private enterFallback() {
     if (this.status === 'fallback') return
     this.setStatus('fallback')
+    if (this.restTimer) clearInterval(this.restTimer)
     this.restTimer = setInterval(() => void this.restSend([]), 3000)
   }
 
@@ -276,16 +305,32 @@ export class ExamChannel {
     const batch = [...this.pending, ...extra.filter((e) => !this.pending.some((p) => p.seq === e.seq))]
       .sort((a, b) => a.seq - b.seq)
       .slice(0, 200)
-    if (batch.length === 0) return
+    if (batch.length === 0 || this.paused || this.closed) return
     try {
       const r = await this.o.restFlush(batch.map(({ p, mac }) => ({ p, mac })))
       const maxAck = Math.max(0, ...r.acks)
       this.pending = this.pending.filter((x) => x.seq > maxAck)
       void this.persist()
       for (const m of r.messages) this.o.onServer(m)
-      this.emitStatus()
-    } catch {
-      this.setStatus('offline')
+      if (this.status === 'offline')
+        this.setStatus('fallback') // the network works again: heartbeats resume
+      else this.emitStatus()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 410) {
+        // The server already ended the session: stop talking, then surface the true outcome like a WS frame.
+        this.stop()
+        let status: string | null = err.code === 'SESSION_EXPIRED' ? 'expired' : null
+        // SESSION_TERMINATED is sent for every non-active status, so ask what actually happened.
+        if (!status) status = (await this.o.fetchStatus?.().catch(() => null)) ?? null
+        this.o.onServer(
+          status === 'expired' || status === 'submitted'
+            ? { t: 'submitted', reason: status }
+            : { t: 'terminated', reason: err.message },
+        )
+      } else if (err instanceof ApiError && err.status === 409) {
+        // Finalizing/busy: the server is reachable, keep the batch pending and retry on the next tick.
+        if (this.status === 'offline') this.setStatus('fallback')
+      } else this.setStatus('offline')
     }
   }
 }

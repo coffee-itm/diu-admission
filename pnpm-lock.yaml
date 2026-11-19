@@ -226,6 +226,9 @@ importers:
       '@diu/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@diu/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@diu/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -260,9 +263,6 @@ importers:
       '@diu/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@diu/domain':
-        specifier: workspace:*
-        version: link:../../packages/domain
       '@diu/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas

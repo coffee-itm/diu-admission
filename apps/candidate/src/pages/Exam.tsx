@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { clock } from '../lib/format'
 import {
   answer,
+  autoSubmit,
   examErrorMessage,
   fetchQuestion,
   goTo,
@@ -76,6 +77,8 @@ function ExamScreen() {
   const [gridOpen, setGridOpen] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [submitFailed, setSubmitFailed] = useState(false)
+  const [finishing, setFinishing] = useState(false)
   const [fsOut, setFsOut] = useState(() => document.fullscreenEnabled && !isIOS() && !document.fullscreenElement)
   const autoSubmitted = useRef(false)
   const section = session.sections.find((x) => s.index >= x.start && s.index < x.start + x.count)
@@ -152,7 +155,7 @@ function ExamScreen() {
   useEffect(() => {
     if (left <= 0 && !autoSubmitted.current && !s.ended) {
       autoSubmitted.current = true
-      void submitExam().catch(() => undefined)
+      void autoSubmit(() => setFinishing(true))
     }
   }, [left, s.ended])
 
@@ -186,10 +189,12 @@ function ExamScreen() {
   const warnTime = left < 5 * 60_000
   const doSubmit = async () => {
     setSubmitting(true)
+    setSubmitFailed(false)
     try {
       await submitExam()
     } catch {
       setSubmitting(false)
+      setSubmitFailed(true)
     }
   }
 
@@ -274,6 +279,14 @@ function ExamScreen() {
           ))}
         </nav>
       </header>
+
+      {finishing ? (
+        <div className="p-3" data-testid="finishing-alert">
+          <Alert tone="warning" title="Finishing your submission">
+            Your answers are saved. Don't close this page.
+          </Alert>
+        </div>
+      ) : null}
 
       {s.status === 'offline' ? (
         <div
@@ -458,6 +471,13 @@ function ExamScreen() {
               <dd className="text-xl font-semibold text-warning">{flagged}</dd>
             </div>
           </dl>
+          {submitFailed ? (
+            <div data-testid="submit-failed">
+              <Alert tone="danger" title="Couldn't submit yet">
+                Your answers are saved. Check your connection and try again.
+              </Alert>
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirm(false)} id="submit-cancel">
               Keep working

@@ -57,9 +57,13 @@ All notable changes to this project are documented here. The format follows
 - D-13: partial close and audit counts.
 - D-14: lost auto-terminate decisions.
 - D-17: missed offline detection after a failed finalize.
+- D-10: the candidate app retries a submit that hits a busy session (409), a timeout or a server error, with the same
+  `Idempotency-Key`, and the auto-submit at time-up keeps retrying until the grace period ends.
+- D-15: the REST fallback no longer gets stuck "offline" after one failed call (which stopped heartbeats), and an ended
+  session now shows the true outcome (submitted vs. terminated) instead of nothing.
 - The CI workflow had invalid YAML (flow mappings containing `${{ }}`), so GitHub would have rejected it.
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-10, D-11, D-15,
-D-18, D-19, D-20, D-21 and D-22 are open. The CI `images` job (Trivy/Syft) is red (D-22).
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-11, D-18, D-19,
+D-20, D-21, D-22 and D-23 are open. The CI `images` job (Trivy/Syft) is red (D-22).
