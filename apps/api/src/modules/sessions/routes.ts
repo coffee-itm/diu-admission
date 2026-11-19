@@ -5,13 +5,14 @@ import { proctorSnapshots } from '@diu/db'
 import { qsBool } from '@diu/schemas'
 import { renderInPool } from '../../lib/renderPool'
 import { candidateQuestion, restStateBody, sessionState, startSessionBody, startSessionResponse } from '@diu/schemas'
-import { finalizeOrQueue, finalizeSession } from '../../core/finalize'
+import { finalizeOrQueue, finalizeSession, getPendingFinal } from '../../core/finalize'
 import { K } from '../../core/keys'
 import { withSessionLock } from '../../core/sessionLock'
 import {
   ensureHot,
   isPastGrace,
   openEnvelope,
+  PendingDecisionError,
   processMessages,
   questionContent,
   questionForCandidate,
@@ -172,9 +173,11 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     messages: Array<{ p: string; mac: string }>,
   ) => {
     let terminate: { reason: string; status: 'terminated' | 'disqualified' } | undefined
+    let lastSeq = 0
     try {
       const r = await withSessionLock(ctx, sessionId, async () => {
         const meta = await loadOwnedSession(ctx, sessionId, candidateId)
+        lastSeq = meta.lastSeq
         const msgs = messages.map((m) => openEnvelope(meta, m)).sort((a, b) => a.seq - b.seq)
         const res = await processMessages(ctx, sessionId, meta, msgs, ip)
         terminate = res.terminate
@@ -190,6 +193,24 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     } catch (e) {
       if (e instanceof AppError && e.code === 'SESSION_EXPIRED')
         await finalizeSession(ctx, sessionId, 'expired', 'deadline')
+      // D-24: a pending policy decision (its job may be lost): apply it now, outside the lock (not re-entrant). Busy/vanished -> the 409.
+      if (e instanceof PendingDecisionError) {
+        const p = await getPendingFinal(ctx, sessionId)
+        const fin = p ? await finalizeOrQueue(ctx, sessionId, p.status, p.reason) : undefined
+        if (fin) {
+          // Report what was stored (a stronger decision or another finalizer may have won), as WS hello does.
+          const [row] = await ctx.db
+            .select({ status: sessions.status, reason: sessions.terminatedReason })
+            .from(sessions)
+            .where(eq(sessions.id, sessionId))
+          const st = row?.status ?? fin.status
+          const msg =
+            st === 'submitted' || st === 'expired'
+              ? { t: 'submitted' as const, reason: st }
+              : { t: 'terminated' as const, reason: row?.reason ?? st }
+          return { acks: [], messages: [msg], lastSeq }
+        }
+      }
       throw e
     }
   }

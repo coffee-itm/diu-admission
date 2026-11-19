@@ -238,9 +238,21 @@ const routes: FastifyPluginAsync = async (app) => {
         } catch {
           return fail('VALIDATION_FAILED', 'Malformed JSON')
         }
+        let wasHello = false
         chain = chain
-          .then(() => ((parsed as { t?: string }).t === 'hello' && !sessionId ? onHello(parsed) : onMessage(parsed)))
-          .catch((err) => req.log.error({ err }, 'ws handler error'))
+          .then(() => {
+            wasHello = (parsed as { t?: string }).t === 'hello' && !sessionId
+            return wasHello ? onHello(parsed) : onMessage(parsed)
+          })
+          .catch((err) => {
+            req.log.error({ err }, 'ws handler error')
+            // D-24: a hello that failed unexpectedly (also after sessionId was bound, e.g. the `term` branch's finalize):
+            // close retryable now instead of leaving a welcome-less socket or waiting for the hello timeout (4002).
+            if (wasHello && socket.readyState === socket.OPEN) {
+              clearTimeout(helloTimer)
+              fail('INTERNAL', 'Temporary error, retry', RETRY_CLOSE)
+            }
+          })
           .then(() => undefined)
       })
       socket.on('close', () => {

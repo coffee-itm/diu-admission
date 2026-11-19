@@ -11,6 +11,7 @@ import {
   recordPendingFinal,
   runFinalizeJob,
 } from '../src/core/finalize'
+import * as finalizeCore from '../src/core/finalize'
 import { K } from '../src/core/keys'
 import { sessionLockLost } from '../src/core/metrics'
 import { withSessionLock } from '../src/core/sessionLock'
@@ -707,7 +708,7 @@ describe('pending decisions (D-19…D-21)', () => {
     await dropJob(s.sessionId)
   }, 30_000)
 
-  it('D-19: no acks while a decision is pending (WS nack + 4009, REST 409), answer not stored', async () => {
+  it('D-19/D-24: no acks while a decision is pending (WS nack + 4009; REST applies it: 200 terminated), answer not stored', async () => {
     const { c, s, w, sig } = await live(A)
     const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
     await recordPendingFinal(A.ctx, s.sessionId, 'terminated', 'policy: x')
@@ -720,9 +721,77 @@ describe('pending decisions (D-19…D-21)', () => {
       { messages: [sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[1].id, timeMs: 3000 })] },
       c.token,
     )
-    expect(r.status).toBe(409)
+    // D-24: REST no longer keeps answering 409: it applies the pending decision (the job may be lost).
+    expect(r.status).toBe(200)
+    expect(r.body.data.acks).toEqual([])
     expect(await getAnswers(A.ctx, s.sessionId)).toEqual({})
-    await A.ctx.redis.del(K.pendingFinal(s.sessionId))
+    expect((await sessionRow(A, s.sessionId)).status).toBe('terminated')
+    await dropJob(s.sessionId)
+  }, 30_000)
+
+  const restAnswer = async (
+    c: Awaited<ReturnType<typeof candidate>>,
+    s: Awaited<ReturnType<typeof startSession>>,
+    sig: ReturnType<typeof signer>,
+  ) => {
+    const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
+    return c.h.patch(
+      `/v1/sessions/${s.sessionId}/state`,
+      { messages: [sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[0].id, timeMs: 3000 })] },
+      c.token,
+    )
+  }
+
+  it('REST state applies a pending decision whose job was lost (D-24)', async () => {
+    const { c, s, w, sig } = await live(A)
+    w.ws.close()
+    await recordPendingFinal(A.ctx, s.sessionId, 'terminated', 'policy: lost job')
+    const r = await restAnswer(c, s, sig)
+    expect(r.status).toBe(200)
+    expect(r.body.data.acks).toEqual([])
+    expect(r.body.data.messages).toContainEqual({ t: 'terminated', reason: 'policy: lost job' })
+    const row = await sessionRow(A, s.sessionId)
+    expect(row.status).toBe('terminated')
+    expect(row.terminatedReason).toBe('policy: lost job')
+    expect(await A.ctx.redis.exists(K.pendingFinal(s.sessionId))).toBe(0)
+    expect(await getAnswers(A.ctx, s.sessionId)).toEqual({})
+  }, 30_000)
+
+  it("REST state stays 409 while the pending decision can't be applied yet (D-24)", async () => {
+    const { c, s, w, sig } = await live(A)
+    w.ws.close()
+    await recordPendingFinal(A.ctx, s.sessionId, 'terminated', 'policy: busy')
+    await A.ctx.redis.set(K.finLock(s.sessionId), 'external-holder', 'PX', 9000)
+    try {
+      const r = await restAnswer(c, s, sig)
+      expect(r.status).toBe(409)
+      expect(r.body.error?.code).toBe('CONFLICT')
+    } finally {
+      await A.ctx.redis.del(K.finLock(s.sessionId))
+    }
+    const r2 = await restAnswer(c, s, sig)
+    expect(r2.status).toBe(200)
+    expect(r2.body.data.messages).toContainEqual({ t: 'terminated', reason: 'policy: busy' })
+    expect((await sessionRow(A, s.sessionId)).status).toBe('terminated')
+    await dropJob(s.sessionId)
+  }, 30_000)
+
+  it('hello that throws closes 4009 promptly (D-24)', async () => {
+    const { c, s, w } = await live(A)
+    w.ws.close()
+    const spy = vi.spyOn(finalizeCore, 'getPendingFinal').mockRejectedValueOnce(new Error('db down'))
+    try {
+      const w2 = client(urlA)
+      await w2.open()
+      const t0 = Date.now()
+      w2.send({ t: 'hello', sessionId: s.sessionId, token: c.token, deviceId: 'device-aaaaaaaa', lastSeq: 0 })
+      expect(await w2.closed).toBe(4009)
+      expect(Date.now() - t0).toBeLessThan(2000)
+      expect(w2.inbox.find((m) => m.t === 'error')).toMatchObject({ code: 'INTERNAL' })
+      expect(spy).toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
   }, 30_000)
 
   it('D-20: a resume from a new device that trips multi_device termination ends the session', async () => {

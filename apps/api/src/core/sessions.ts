@@ -262,6 +262,14 @@ export interface ProcessResult {
  * Applies state messages in order (§5.3, §11.4). Idempotent by seq: seq ≤ lastSeq is acked and ignored.
  * Violations are recounted server-side and run through the policy engine (§12.4).
  */
+/** D-24: the 409 for "a policy decision is pending". Same code/status/body as any CONFLICT (nothing extra reaches the
+ * candidate); the class lets the REST path recognise it and apply the decision. */
+export class PendingDecisionError extends AppError {
+  constructor() {
+    super('CONFLICT', 'Session is being finalized, retry')
+  }
+}
+
 export async function processMessages(
   ctx: Ctx,
   sessionId: string,
@@ -272,8 +280,7 @@ export async function processMessages(
   const res: ProcessResult = { acks: [], out: [] }
   assertWritable(meta)
   // D-19: a policy decision is waiting to be applied: no more writes, no ack (the client keeps the batch pending).
-  if (await ctx.redis.exists(K.pendingFinal(sessionId)))
-    throw new AppError('CONFLICT', 'Session is being finalized, retry')
+  if (await ctx.redis.exists(K.pendingFinal(sessionId))) throw new PendingDecisionError()
   if (isPastGrace(meta)) throw new AppError('SESSION_EXPIRED', 'Time is up')
   const paper = await getPaper(ctx, sessionId)
   const byQid = new Map(paper.map((p) => [p.qid, p]))

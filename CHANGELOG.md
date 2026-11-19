@@ -56,6 +56,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-24: a candidate on the REST fallback whose session has a pending terminate decision now gets it applied and sees
+  the outcome (no endless 409 until reload or the deadline sweep). An unexpected error while reconnecting closes with
+  a prompt retry instead of a 10-second wait.
 - D-23: the candidate app runs only one submit at a time (the button and the time-up auto-submit share it), and while
   it runs, its result decides how the exam ends: a racing "session ended" from the REST fallback can't show
   "terminated" for a submitted exam.
@@ -91,4 +94,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place), D-24 and D-26 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) and D-26 are open.
