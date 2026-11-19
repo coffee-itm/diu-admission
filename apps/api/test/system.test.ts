@@ -50,6 +50,18 @@ describe('OpenAPI from the Zod contracts (D-06a)', () => {
     expect(doc.info.title).toBe('DIU Admission API')
     expect(doc.paths).toHaveProperty(['/v1/sessions/{id}/submit'])
     expect(doc.paths).toHaveProperty(['/v1/auth/login'])
+    // D-18: public routes opt out of the global bearer requirement; refresh/logout use the cookie scheme; the rest inherit it.
+    const sec = (path: string, m: string) => (doc.paths[path]![m] as { security?: unknown }).security
+    expect(sec('/v1/auth/login', 'post')).toEqual([])
+    expect(sec('/v1/health', 'get')).toEqual([])
+    expect(sec('/v1/auth/2fa/setup', 'post')).toEqual([])
+    expect(sec('/v1/invitations/{token}/accept', 'post')).toEqual([])
+    expect(sec('/v1/auth/refresh', 'post')).toEqual([{ refreshCookieCandidate: [] }, { refreshCookieConsole: [] }])
+    expect(sec('/v1/auth/logout', 'post')).toEqual([{ refreshCookieCandidate: [] }, { refreshCookieConsole: [] }, {}])
+    expect(sec('/v1/exams', 'get')).toBeUndefined()
+    const schemes = (doc.components as { securitySchemes: Record<string, { name?: string }> }).securitySchemes
+    expect(schemes.refreshCookieCandidate?.name).toBe('rt_candidate')
+    expect(schemes.refreshCookieConsole?.name).toBe('rt_console')
     expect(
       Object.keys(doc.paths).filter(
         (p) => p.startsWith('/v1/ws') || p.startsWith('/v1/metrics') || p.startsWith('/v1/docs'),

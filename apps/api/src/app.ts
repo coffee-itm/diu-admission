@@ -63,11 +63,38 @@ const TAGS: Record<string, string> = {
   audit: 'system',
   settings: 'system',
 }
+// Routes that need no bearer token (D-18): they opt out of the global `bearerAuth` with `security: []`.
+const PUBLIC_ROUTES = new Set([
+  'GET /v1/health',
+  'GET /v1/ready',
+  'POST /v1/auth/register',
+  'POST /v1/auth/verify-email',
+  'POST /v1/auth/resend-otp',
+  'POST /v1/auth/login',
+  'POST /v1/auth/2fa/setup', // authenticated by the short-lived mfaToken in the body
+  'POST /v1/auth/2fa/verify',
+  'POST /v1/auth/forgot',
+  'POST /v1/auth/reset',
+  'GET /v1/programs/public',
+  'GET /v1/invitations/{token}',
+  'POST /v1/invitations/{token}/accept',
+])
+// These authenticate with the httpOnly refresh cookie (`rt_<client>`) instead of a bearer token. Either app's cookie
+// satisfies them (OR); logout also succeeds without one (it only clears the cookie), so `{}` marks it optional there.
+const REFRESH_COOKIES: Record<string, string[]>[] = [{ refreshCookieCandidate: [] }, { refreshCookieConsole: [] }]
+const REFRESH_COOKIE_ROUTES: Record<string, Record<string, string[]>[]> = {
+  'POST /v1/auth/refresh': REFRESH_COOKIES,
+  'POST /v1/auth/logout': [...REFRESH_COOKIES, {}],
+}
 const tagged: typeof jsonSchemaTransform = (opts) => {
   const r = jsonSchemaTransform(opts)
   const seg = /^\/v1\/([^/]+)/.exec(r.url)?.[1]
-  const schema = r.schema as { tags?: string[] } | undefined
-  return seg && !schema?.tags ? { ...r, schema: { ...schema, tags: [TAGS[seg] ?? seg] } as typeof r.schema } : r
+  const key = `${String((opts as { route?: { method?: string | string[] } }).route?.method).toUpperCase()} ${r.url.replace(/:(\w+)/g, '{$1}')}`
+  const extra: { tags?: string[]; security?: Record<string, string[]>[] } = {}
+  if (seg && !(r.schema as { tags?: string[] } | undefined)?.tags) extra.tags = [TAGS[seg] ?? seg]
+  if (PUBLIC_ROUTES.has(key)) extra.security = []
+  else if (REFRESH_COOKIE_ROUTES[key]) extra.security = REFRESH_COOKIE_ROUTES[key]
+  return Object.keys(extra).length ? { ...r, schema: { ...r.schema, ...extra } as typeof r.schema } : r
 }
 
 export async function buildApp(
@@ -140,7 +167,14 @@ export async function buildApp(
     openapi: {
       openapi: '3.1.0',
       info: { title: 'DIU Admission API', version: pkg.version },
-      components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+          // `rt_<client>` (auth/service.ts cookieName): either app's refresh cookie satisfies refresh/logout.
+          refreshCookieCandidate: { type: 'apiKey', in: 'cookie', name: 'rt_candidate' },
+          refreshCookieConsole: { type: 'apiKey', in: 'cookie', name: 'rt_console' },
+        },
+      },
       security: [{ bearerAuth: [] }],
       tags: [...new Set(Object.values(TAGS))].map((name) => ({ name })),
     },

@@ -44,7 +44,9 @@ All notable changes to this project are documented here. The format follows
 
 - The `exam.close` / `exam.close_partial` audit entries record how many sessions ended with each status (D-19).
 - `EMAIL_DRIVER` accepts only `smtp` | `console`. Use SES through its SMTP credentials (D-06c).
-- The whole repository is now Prettier-formatted, so the `lint-staged` check passes (D-16).
+- The whole repository is now Prettier-formatted, so the `lint-staged` check passes (D-16). CI also runs
+  `prettier --check .` (D-11).
+- R-003: CI is fully green (`check` + `images`).
 
 ### Security
 
@@ -54,6 +56,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-18: the OpenAPI document marks public routes (health, sign-up, login, 2FA, password reset, public programs,
+  invitations) as needing no token, and describes refresh/logout as using the refresh cookie.
 - D-08: the per-session lock renews its lease while held, and reports a lost lease (`session_lock_lost_total`; also
   `session_lock_wait_seconds`, on both the API and the worker). D-09: sessions that have ended and are reloaded into
   Valkey now expire after an hour instead of staying forever.
@@ -79,4 +83,5 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11, D-18, D-23 and D-24 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place), D-23, D-24
+and D-25 are open.

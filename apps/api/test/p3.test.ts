@@ -336,6 +336,7 @@ describe('LAB mode, image render, storage (R-045, R-047, R-017, R-046)', () => {
       },
       admin.token,
     )
+    expect(q.status, JSON.stringify(q.body)).toBe(201)
     expect(q.body.data.imageUrl).toMatch(/^http/)
     expect((await fetch(q.body.data.imageUrl)).ok).toBe(true)
 
