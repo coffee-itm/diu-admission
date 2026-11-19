@@ -43,7 +43,17 @@ export function Results() {
   })
   const exportCsv = async () => {
     try {
-      const csv = await api.text(`/results/export.csv?exam=${examId}${f.program ? `&program=${f.program}` : ''}`)
+      const csv = (
+        await api.request<string>(
+          'GET',
+          `/results/export.csv?exam=${examId}${f.program ? `&program=${f.program}` : ''}`,
+          undefined,
+          {
+            text: true,
+            timeoutMs: 120_000,
+          },
+        )
+      ).data
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
       const a = Object.assign(document.createElement('a'), {
         href: url,

@@ -67,6 +67,37 @@ describe('ApiClient', () => {
     expect(expired).toHaveBeenCalledOnce()
   })
 
+  it('a refresh that cannot reach the server is a retryable NETWORK error, not a sign-out (D-26)', async () => {
+    const expired = vi.fn()
+    const f = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).endsWith('/auth/refresh')) throw new TypeError('Failed to fetch')
+      return json(401, { error: { code: 'UNAUTHENTICATED', message: 'expired' }, serverTime: now() })
+    })
+    const c = new ApiClient({ client: 'candidate', fetch: f as unknown as typeof fetch, onSessionExpired: expired })
+    c.setToken('old-token')
+    await expect(c.get('/me')).rejects.toMatchObject({ status: 0, code: 'NETWORK' })
+    expect(expired).not.toHaveBeenCalled()
+    expect(c.accessToken).toBe('old-token') // kept for the retry
+    expect(await c.refresh()).toBe(false) // public API unchanged: false = no new token
+    expect(c.accessToken).toBe('old-token')
+  })
+
+  it('a 5xx/429 from refresh (e.g. a proxy 502 during a deploy) keeps the session too (D-26)', async () => {
+    for (const status of [502, 503, 429]) {
+      const expired = vi.fn()
+      const f = vi.fn(async (url: string | URL | Request) =>
+        String(url).endsWith('/auth/refresh')
+          ? new Response('bad gateway', { status })
+          : json(401, { error: { code: 'UNAUTHENTICATED', message: 'expired' }, serverTime: now() }),
+      )
+      const c = new ApiClient({ client: 'candidate', fetch: f as unknown as typeof fetch, onSessionExpired: expired })
+      c.setToken('old-token')
+      await expect(c.get('/me')).rejects.toMatchObject({ status: 0, code: 'NETWORK' })
+      expect(expired).not.toHaveBeenCalled()
+      expect(c.accessToken).toBe('old-token')
+    }
+  })
+
   it('field errors from details', () => {
     expect(new ApiError(400, 'VALIDATION_FAILED', 'Too weak', { field: 'password' }).fieldErrors).toEqual({
       password: 'Too weak',
@@ -84,6 +115,71 @@ describe('ApiClient', () => {
       }) as unknown as typeof fetch,
     })
     await expect(c.get('/x')).rejects.toMatchObject({ code: 'NETWORK', status: 0 })
+  })
+
+  describe('timeouts', () => {
+    // A fetch that honours init.signal like the real one: rejects with the abort reason.
+    const stalled = ((_u: unknown, init?: RequestInit) =>
+      new Promise((_res, rej) =>
+        init?.signal?.addEventListener('abort', () => rej(init.signal!.reason)),
+      )) as unknown as typeof fetch
+    const after = (ms: number, init: RequestInit | undefined, make: () => Response) =>
+      new Promise<Response>((res, rej) => {
+        const t = setTimeout(() => res(make()), ms)
+        init?.signal?.addEventListener('abort', () => (clearTimeout(t), rej(init.signal!.reason)))
+      })
+    const ok = () => json(200, { data: { ok: true }, serverTime: now() })
+
+    it('a stalled request times out as NETWORK', async () => {
+      const c = new ApiClient({ client: 'candidate', fetch: stalled, timeoutMs: 50 })
+      const t0 = Date.now()
+      await expect(c.get('/x')).rejects.toMatchObject({ status: 0, code: 'NETWORK', details: { timeout: true } })
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(40)
+      expect(Date.now() - t0).toBeLessThan(500)
+    })
+
+    it('a stalled body read times out', async () => {
+      const f = ((_u: unknown, init?: RequestInit) => {
+        const body = new ReadableStream({
+          start(ctrl) {
+            ctrl.enqueue(new TextEncoder().encode('{"data":'))
+            init?.signal?.addEventListener('abort', () => ctrl.error(init.signal!.reason))
+          },
+        })
+        return Promise.resolve(new Response(body, { status: 200 }))
+      }) as unknown as typeof fetch
+      const c = new ApiClient({ client: 'candidate', fetch: f, timeoutMs: 50 })
+      await expect(c.get('/x')).rejects.toMatchObject({ status: 0, code: 'NETWORK', details: { timeout: true } })
+      await expect(c.text('/x')).rejects.toMatchObject({ status: 0, code: 'NETWORK', details: { timeout: true } })
+    })
+
+    it('per-request override wins', async () => {
+      const f = ((_u: unknown, init?: RequestInit) => after(150, init, ok)) as unknown as typeof fetch
+      const c = new ApiClient({ client: 'console', fetch: f, timeoutMs: 50 })
+      await expect(c.get('/x')).rejects.toMatchObject({ code: 'NETWORK', details: { timeout: true } })
+      await expect(c.post('/x', {}, { timeoutMs: 500 })).resolves.toEqual({ ok: true })
+      await expect(c.request('POST', '/x', {}, { timeoutMs: 500 })).resolves.toMatchObject({ data: { ok: true } })
+    })
+
+    it('timeoutMs: 0 disables', async () => {
+      const seen: Array<AbortSignal | null | undefined> = []
+      const f = ((_u: unknown, init?: RequestInit) => (
+        seen.push(init?.signal),
+        after(100, init, ok)
+      )) as unknown as typeof fetch
+      const c = new ApiClient({ client: 'console', fetch: f, timeoutMs: 50 })
+      await expect(c.post('/x', {}, { timeoutMs: 0 })).resolves.toEqual({ ok: true })
+      expect(seen[0]).toBeUndefined()
+      const d = new ApiClient({ client: 'console', fetch: f, timeoutMs: 0 })
+      await expect(d.get('/x')).resolves.toEqual({ ok: true })
+    })
+
+    it('defaults to 30 s', async () => {
+      const seen: Array<AbortSignal | null | undefined> = []
+      const f = (async (_u: unknown, init?: RequestInit) => (seen.push(init?.signal), ok())) as unknown as typeof fetch
+      await new ApiClient({ client: 'console', fetch: f }).get('/x')
+      expect(seen[0]).toBeInstanceOf(AbortSignal)
+    })
   })
 })
 

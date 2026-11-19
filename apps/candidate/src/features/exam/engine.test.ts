@@ -57,6 +57,7 @@ describe('submitExam retries (D-10)', () => {
   it.each([
     ['5xx', new ApiError(503, 'INTERNAL', 'down')],
     ['network error', new ApiError(0, 'NETWORK', 'Network error')],
+    ['request timeout (D-26)', new ApiError(0, 'NETWORK', 'The request timed out', { timeout: true })],
   ])('retries a %s up to four times, then throws', async (_name, err) => {
     const post = vi.spyOn(api, 'post').mockRejectedValue(err)
     const p = submitExam()

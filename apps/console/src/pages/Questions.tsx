@@ -240,6 +240,7 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     try {
       const r = await api.request<ImportReport>('POST', `/questions/import?dryRun=${dryRun}`, csv, {
         headers: { 'content-type': 'text/csv' },
+        timeoutMs: 120_000,
       })
       setReport(r.data)
       if (!dryRun) {

@@ -56,6 +56,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-26: API calls from both apps time out instead of hanging on a stalled connection (candidate 20 s, console 30 s;
+  longer for AI, imports, exports and releases; none for recompute). A token refresh that fails on the network, or with
+  a 5xx during a deploy, no longer signs a candidate out mid-exam.
 - D-24: a candidate on the REST fallback whose session has a pending terminate decision now gets it applied and sees
   the outcome (no endless 409 until reload or the deadline sweep). An unexpected error while reconnecting closes with
   a prompt retry instead of a 10-second wait.
@@ -94,4 +97,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) and D-26 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) and D-27 are open.

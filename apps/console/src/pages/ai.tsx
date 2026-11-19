@@ -33,6 +33,11 @@ import { fmtDateTime, human } from '../lib/format'
 import { errMsg, useSelectedExam } from '../app/common'
 import { useOrgTree } from './Questions'
 
+/** OpenAI calls on the server: 60 s × 1 retry (D-26). The client default (30 s) would cut them off. */
+const AI_TIMEOUT_MS = 150_000
+// Generate = a chat call, then an embedding for the duplicate check: two LLM calls back to back.
+const AI_GENERATE_TIMEOUT_MS = 2 * AI_TIMEOUT_MS
+
 // P3 AI + proctoring UI (§14, §12.6). Everything degrades to a short notice when AI/storage isn't configured.
 
 export function AiGenerateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -52,7 +57,8 @@ export function AiGenerateDialog({ open, onOpenChange }: { open: boolean; onOpen
     duplicates: Array<{ id: string; similarTo: string; similarity: number }>
   } | null>(null)
   const m = useMutation({
-    mutationFn: () => api.post<NonNullable<typeof out>>('/ai/questions/generate', f),
+    mutationFn: () =>
+      api.post<NonNullable<typeof out>>('/ai/questions/generate', f, { timeoutMs: AI_GENERATE_TIMEOUT_MS }),
     onSuccess: (r) => (setOut(r), void qc.invalidateQueries({ queryKey: ['questions'] })),
     onError: (e) => toast.error(errMsg(e)),
   })
@@ -176,6 +182,8 @@ export function AiAssist({ id }: { id: string }) {
     mutationFn: () =>
       api.post<{ issues: string[]; verdict: string; suggestion?: { stem?: string; options?: string[] } }>(
         `/ai/questions/${id}/improve`,
+        {},
+        { timeoutMs: AI_TIMEOUT_MS },
       ),
     onError: (e) => toast.error(errMsg(e)),
   })
@@ -314,7 +322,11 @@ export function ImageUpload({
 export function InsightsCard({ examId }: { examId: string }) {
   const m = useMutation({
     mutationFn: (refresh: boolean) =>
-      api.post<{ insights: string[]; generatedAt: string }>('/ai/insights', { exam: examId, refresh }),
+      api.post<{ insights: string[]; generatedAt: string }>(
+        '/ai/insights',
+        { exam: examId, refresh },
+        { timeoutMs: AI_TIMEOUT_MS },
+      ),
     onError: (e) => toast.error(errMsg(e)),
   })
   return (
@@ -394,7 +406,8 @@ export function AskData() {
   const { examId, picker } = useSelectedExam()
   const [question, setQuestion] = useState('')
   const m = useMutation({
-    mutationFn: () => api.post<AskResult>('/ai/ask', { question, ...(examId ? { exam: examId } : {}) }),
+    mutationFn: () =>
+      api.post<AskResult>('/ai/ask', { question, ...(examId ? { exam: examId } : {}) }, { timeoutMs: AI_TIMEOUT_MS }),
     onError: (e) => toast.error(errMsg(e)),
   })
   const r = m.data
@@ -530,7 +543,12 @@ export function IntegrityExtras({
   snapshots: Array<{ takenAt: string; flags: string[]; url: string | null }>
 }) {
   const m = useMutation({
-    mutationFn: () => api.post<{ summary: string; suggestedDecision: string }>(`/ai/integrity/${sessionId}/explain`),
+    mutationFn: () =>
+      api.post<{ summary: string; suggestedDecision: string }>(
+        `/ai/integrity/${sessionId}/explain`,
+        {},
+        { timeoutMs: AI_TIMEOUT_MS },
+      ),
     onError: (e) => toast.error(errMsg(e)),
   })
   const ex = m.data ?? initial

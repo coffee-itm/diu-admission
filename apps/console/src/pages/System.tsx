@@ -196,7 +196,10 @@ function AiSettings() {
     onError: (e) => toast.error(errMsg(e)),
   })
   const test = useMutation({
-    mutationFn: () => api.post<Record<string, { ok: boolean; detail: string }>>('/settings/ai/test'),
+    // No client timeout: the server tests 5 AI tasks in sequence (each up to ~120 s); a hanging provider is exactly what
+    // this button diagnoses, so the per-task results must arrive rather than a client-side "connection" error.
+    mutationFn: () =>
+      api.post<Record<string, { ok: boolean; detail: string }>>('/settings/ai/test', {}, { timeoutMs: 0 }),
   })
   if (!v) return <Skeleton className="h-64" />
   const set = (p: Partial<typeof v>) => setF({ ...v, ...p })

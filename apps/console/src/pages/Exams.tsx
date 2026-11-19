@@ -1030,7 +1030,12 @@ function Seats({ exam }: { exam: ExamRow }) {
       ),
   })
   const auto = useMutation({
-    mutationFn: () => api.post<{ assigned: number }>(`/exams/${exam.id}/seats/auto`, { slotId: slot, prefix: 'S' }),
+    mutationFn: () =>
+      api.post<{ assigned: number }>(
+        `/exams/${exam.id}/seats/auto`,
+        { slotId: slot, prefix: 'S' },
+        { timeoutMs: 60_000 },
+      ),
     onSuccess: (r) => (toast.success(`${r.assigned} seats assigned`), void q.refetch()),
     onError: (err) => toast.error(errMsg(err)),
   })
@@ -1207,7 +1212,11 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
                     variant="secondary"
                     onClick={() =>
                       mut.mutate(() =>
-                        api.post(`/exams/${exam.id}/release/execute`, {}, { idempotencyKey: keyFor('execute') }),
+                        api.post(
+                          `/exams/${exam.id}/release/execute`,
+                          {},
+                          { idempotencyKey: keyFor('execute'), timeoutMs: 120_000 },
+                        ),
                       )
                     }
                     id="release-now"
@@ -1262,7 +1271,11 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
               <Button
                 variant="secondary"
                 disabled={reason.trim().length < 3}
-                onClick={() => mut.mutate(() => api.post(`/exams/${exam.id}/recompute`, { reason }))}
+                onClick={() =>
+                  // No client timeout: recompute walks every result (30k at plan scale) and isn't idempotent; aborting early would
+                  // invite a second, concurrent run (D-27).
+                  mut.mutate(() => api.post(`/exams/${exam.id}/recompute`, { reason }, { timeoutMs: 0 }))
+                }
                 id="recompute"
               >
                 Recompute results
