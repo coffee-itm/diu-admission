@@ -1,0 +1,18 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+allowBuilds:
+  argon2: true
+  '@resvg/resvg-js': true
+  esbuild: true
+  msgpackr-extract: true
+  cpu-features: false
+  ssh2: false
+  protobufjs: false
+minimumReleaseAgeExclude:
+  - '@fastify/under-pressure@9.2.2'
+# Security: patched transitive versions (pnpm audit, R-061).
+overrides:
+  ws: '>=8.21.0'
+  fast-xml-parser: '>=5.11.3'

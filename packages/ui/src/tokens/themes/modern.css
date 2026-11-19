@@ -1,0 +1,6 @@
+/* [data-style="modern"] — default: rounder, airier, soft shadows. */
+:root,
+[data-style='modern'] {
+  --radius: var(--p-radius-md);
+  --density: 1;
+}

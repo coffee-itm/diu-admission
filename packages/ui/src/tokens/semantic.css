@@ -1,0 +1,33 @@
+/* Semantic tokens — the only colors components use. Light mode defaults. */
+:root {
+  --background: var(--p-slate-50);
+  --foreground: var(--p-slate-900);
+  --surface: var(--p-slate-0);
+  --surface-raised: var(--p-slate-0);
+  --surface-sunken: var(--p-slate-100);
+  --border: var(--p-slate-200);
+  --border-strong: var(--p-slate-300);
+  --muted: var(--p-slate-100);
+  --muted-foreground: var(--p-slate-600);
+  --primary: var(--p-blue-600);
+  --primary-hover: var(--p-blue-700);
+  --primary-foreground: var(--p-slate-0);
+  --primary-soft: var(--p-blue-50);
+  --primary-soft-foreground: var(--p-blue-700);
+  --accent: var(--p-teal-600);
+  --success: var(--p-green-600);
+  --success-soft: var(--p-green-50);
+  --warning: var(--p-amber-600);
+  --warning-soft: var(--p-amber-50);
+  --danger: var(--p-red-600);
+  --danger-soft: var(--p-red-50);
+  --danger-foreground: var(--p-slate-0);
+  --ring: var(--p-blue-500);
+  --overlay: oklch(20% 0.03 265 / 0.5);
+  --radius: var(--p-radius-md);
+  --density: 1;
+  --shadow-card: 0 1px 2px oklch(20% 0.03 265 / 0.06), 0 1px 3px oklch(20% 0.03 265 / 0.04);
+  --shadow-pop: 0 10px 30px oklch(20% 0.03 265 / 0.14), 0 2px 6px oklch(20% 0.03 265 / 0.06);
+  --motion-scale: 1;
+  --watermark: oklch(50% 0.02 260 / 0.07);
+}

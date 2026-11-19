@@ -1,0 +1,14 @@
+/* [data-style="institutional"] — squarer, denser, navy primary, flatter surfaces. */
+[data-style='institutional'] {
+  --radius: 4px;
+  --density: 0.9;
+  --primary: var(--p-navy-700);
+  --primary-hover: var(--p-navy-500);
+  --primary-soft-foreground: var(--p-navy-700);
+  --shadow-card: none;
+}
+[data-style='institutional'][data-theme='dark'] {
+  --primary: var(--p-navy-300);
+  --primary-hover: var(--p-blue-300);
+  --primary-soft-foreground: var(--p-navy-300);
+}

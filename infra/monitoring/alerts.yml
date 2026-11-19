@@ -1,0 +1,52 @@
+# §19 alerts (email via Alertmanager).
+groups:
+  - name: diu
+    rules:
+      - alert: ApiErrorRateHigh
+        expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(http_request_duration_seconds_count[5m])), 1) > 0.01
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: 'API 5xx > 1 %' }
+      - alert: WsAckSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(ws_ack_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: 'WS ack p95 > 500 ms' }
+      - alert: QueueBacklog
+        expr: sum(queue_jobs{state=~"waiting|delayed"}) > 1000
+        for: 10m
+        labels: { severity: warn }
+        annotations: { summary: 'Job backlog > 1,000' }
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: '{{ $labels.job }} is down' }
+      # §19: replica lag > 60 s, retained WAL > 100 MB (§9 rule 2), schema drift.
+      - alert: ReplicaLagHigh
+        expr: replica_configured == 1 and (replica_up == 0 or replica_lag_seconds > 60)
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: 'Replica down or lagging > 60 s (docs/runbooks/failover.md)' }
+      - alert: ReplicaWalRetained
+        expr: replica_retained_wal_bytes > 100 * 1024 * 1024
+        for: 10m
+        labels: { severity: warn }
+        annotations: { summary: 'Primary retains > 100 MB WAL for the replica slot' }
+      - alert: ReplicaSchemaDrift
+        expr: replica_configured == 1 and replica_schema_parity == 0
+        for: 5m
+        labels: { severity: warn }
+        annotations: { summary: 'Replica schema differs — run pnpm db:migrate against both' }
+      # §19: backup older than 26 h, or 2 h while an exam is live (hourly dumps in exam windows).
+      - alert: BackupStale
+        expr: (time() - backup_last_success_timestamp_seconds > 26 * 3600) or (exams_live > 0 and time() - backup_last_success_timestamp_seconds > 2 * 3600)
+        for: 10m
+        labels: { severity: page }
+        annotations: { summary: 'Last successful backup is too old (docs/runbooks/backup-restore.md)' }
+      # §19: disk > 80 % (node-exporter on the host).
+      - alert: DiskAlmostFull
+        expr: 1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"} > 0.8
+        for: 10m
+        labels: { severity: page }
+        annotations: { summary: 'Disk {{ $labels.mountpoint }} > 80 %' }

@@ -1,0 +1,34 @@
+/* Dark mode overrides of semantic tokens. `data-theme` is set before first paint by theme-init.js. */
+:root[data-theme='dark'] {
+  --background: var(--p-slate-950);
+  --foreground: var(--p-slate-100);
+  --surface: var(--p-slate-900);
+  --surface-raised: var(--p-slate-850);
+  --surface-sunken: oklch(14% 0.03 266);
+  --border: var(--p-slate-800);
+  --border-strong: var(--p-slate-700);
+  --muted: var(--p-slate-850);
+  --muted-foreground: var(--p-slate-400);
+  --primary: var(--p-blue-500);
+  --primary-hover: var(--p-blue-300);
+  --primary-foreground: var(--p-slate-950);
+  --primary-soft: oklch(30% 0.09 262);
+  --primary-soft-foreground: var(--p-blue-300);
+  --accent: var(--p-teal-400);
+  --success: var(--p-green-400);
+  --success-soft: oklch(28% 0.06 150);
+  --warning: var(--p-amber-400);
+  --warning-soft: oklch(30% 0.06 80);
+  --danger: var(--p-red-400);
+  --danger-soft: oklch(28% 0.08 25);
+  --danger-foreground: var(--p-slate-950);
+  --ring: var(--p-blue-300);
+  --overlay: oklch(5% 0.02 265 / 0.7);
+  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.4);
+  --shadow-pop: 0 12px 32px oklch(0% 0 0 / 0.55);
+  --watermark: oklch(80% 0.02 260 / 0.06);
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}

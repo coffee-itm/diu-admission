@@ -1,0 +1,34 @@
+-- Supabase hardening (§8.3, task R-005). Run ONCE as the `postgres` user (Supabase SQL editor or psql on the
+-- direct connection) BEFORE the first migration. Replace the :'…' placeholders (psql -v) with strong passwords.
+--
+--   psql "$DATABASE_DIRECT_URL" -v app_owner_pw=… -v app_rw_pw=… -v ai_reader_pw=… -v replicator_pw=… \
+--        -f packages/db/sql/supabase-hardening.sql
+--
+-- After this script: run migrations as app_owner (DATABASE_DIRECT_URL), then run grants.sql as app_owner.
+
+CREATE SCHEMA IF NOT EXISTS app;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_owner') THEN CREATE ROLE app_owner LOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw') THEN CREATE ROLE app_rw LOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ai_reader') THEN CREATE ROLE ai_reader LOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'replicator') THEN CREATE ROLE replicator LOGIN REPLICATION; END IF;
+END $$;
+
+ALTER ROLE app_owner PASSWORD :'app_owner_pw';
+ALTER ROLE app_rw PASSWORD :'app_rw_pw';
+ALTER ROLE ai_reader PASSWORD :'ai_reader_pw';
+ALTER ROLE replicator PASSWORD :'replicator_pw';
+
+ALTER SCHEMA app OWNER TO app_owner;
+GRANT USAGE ON SCHEMA app TO app_rw, ai_reader, replicator;
+GRANT USAGE ON SCHEMA extensions TO app_owner, app_rw;
+ALTER ROLE app_rw SET search_path = app, extensions;
+ALTER ROLE app_owner SET search_path = app, extensions;
+ALTER ROLE ai_reader SET search_path = app;
+ALTER ROLE ai_reader SET statement_timeout = '5s';
+ALTER ROLE app_rw SET statement_timeout = '30s';
+
+-- The Data API (PostgREST) must never see `app`: in the Supabase dashboard → Settings → API, remove every schema
+-- from "Exposed schemas" (or disable the Data API). Belt and braces:
+REVOKE ALL ON SCHEMA app FROM anon, authenticated;

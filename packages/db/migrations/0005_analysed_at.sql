@@ -1,0 +1,1 @@
+ALTER TABLE "app"."exams" ADD COLUMN "analysed_at" timestamp with time zone;

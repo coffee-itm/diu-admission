@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+dist
+coverage
+packages/db/migrations
+docs/rebuild_plan.md
+docs/api/openapi.json

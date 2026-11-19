@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). Task IDs (`R-0xx`, `D-xx`) refer to
+[`docs/STATUS.md`](docs/STATUS.md) and [`docs/rebuild_plan.md`](docs/rebuild_plan.md) §16.
+
+## [Unreleased]
+
+`v0.1.0` will be tagged once R-037 (staging launch rehearsal) is complete. Progress is tracked on the
+[project board](https://github.com/coffee-itm/diu-admission/projects).
+
+### Added
+
+- **Foundation (P0):** pnpm + Turborepo monorepo with strict TypeScript, ESLint (React Compiler rules, no raw
+  colors), Prettier, Vitest, Husky and commitlint (R-001). Docker images for api/worker/web/backup, and a
+  production-mode dev stack behind Caddy (R-002). CI workflow covering lint, typecheck, unit, integration
+  (Testcontainers), build, audit, Trivy, SBOM and GHCR (R-003). Drizzle schema, append-only triggers and seed
+  (R-004). Supabase hardening SQL (R-005). Zod-validated config, security headers, rate limiting, metrics,
+  `/health` and `/ready` (R-006). Pure domain package for scoring, shuffling, the paper builder, ranking,
+  violation policy, reconnects and RBAC (R-007). Design tokens and themes (R-008). Typed API client (R-009).
+- **Core (P1):** candidate auth with OTP, lockout, refresh rotation and reuse detection (R-010). Staff
+  invitations and mandatory TOTP (R-011). Email via Nodemailer + React Email (R-012). Org units (R-013).
+  Candidate portal (R-014) and staff console (R-015). Question bank with versioning, review workflow, CSV
+  import and image upload (R-016, R-017). Exam builder with slots, thresholds, security profile and preflight
+  (R-018, R-019). Exam registration (R-020).
+- **Exam engine and integrity (P2):** secure exam start and one-question delivery (R-021). WebSocket
+  protocol with HMAC, sequence numbers and REST fallback (R-022). Submit, expiry and scoring (R-023).
+  Hash-chained violation events (R-024). Offline handling and reconnects (R-025). Candidate exam UI with an
+  IndexedDB queue (R-026). Detectors #1–#12, #18 and #19, including devtools traps and a per-session pixel
+  watermark (R-027). Live proctoring console (R-028, R-029). Results, merit ranking, scheduled release, and
+  integrity review (R-030–R-032). Analytics materialized views and dashboards (R-033, R-034). Production
+  compose and a backup/restore drill (R-035, R-036).
+- **Advanced (P3):** AI settings, question generation, deduplication, item statistics, insights and "ask
+  the data" (R-040–R-044). Safe Exam Browser support (R-045). Webcam proctoring with MediaPipe in a worker
+  (R-046). Image render mode (R-047). Collusion detection (R-048). Replica failover drill (R-049). Monitoring
+  stack with Prometheus, Loki, Grafana and alerts (R-050). Hourly audit anchors (R-051).
+- **Hardening (P4):** 500-concurrent k6 load test (R-060), security review (R-061), and accessibility plus
+  performance passes (R-062).
+- OpenAPI document and `/v1/docs` (D-06a). `Idempotency-Key` on submit and release (D-06b). Cloudflare
+  Turnstile on auth forms (D-06d).
+
+### Changed
+
+- `EMAIL_DRIVER` accepts only `smtp` | `console`. Use SES through its SMTP credentials (D-06c).
+- The whole repository is now Prettier-formatted, so the `lint-staged` check passes (D-16).
+
+### Fixed
+
+- D-01: the session event hash chain forked after staff actions.
+- D-02: a flaky analytics integration test.
+- D-03: per-session serialization of state writes.
+- D-04: concurrent deadline extends could lose an update.
+- D-05: answers arriving during finalize went unscored.
+- D-07: transient WS errors dropped messages.
+- D-12: wrong end screen after a forced close.
+- D-13: partial close and audit counts.
+- D-14: lost auto-terminate decisions.
+- D-17: missed offline detection after a failed finalize.
+- The CI workflow had invalid YAML (flow mappings containing `${{ }}`), so GitHub would have rejected it.
+
+### Known issues
+
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-10, D-11, D-15
+and D-18 are open.

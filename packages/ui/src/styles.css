@@ -1,0 +1,114 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import './tokens/primitives.css';
+@import './tokens/semantic.css';
+@import './tokens/modes.css';
+@import './tokens/themes/modern.css';
+@import './tokens/themes/institutional.css';
+
+@source './';
+
+/* Tailwind utilities map onto semantic tokens only (bg-surface, text-muted-foreground, …). */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 1.4);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--primary-soft);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  [data-low-bandwidth='true'] *,
+  [data-low-bandwidth='true'] *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes diu-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes diu-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes diu-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes diu-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+@utility animate-pulse-soft {
+  animation: diu-pulse 1.4s ease-in-out infinite;
+}
+@utility animate-in {
+  animation: diu-in var(--p-duration) ease-out;
+}
+@utility animate-fade {
+  animation: diu-fade var(--p-duration) ease-out;
+}
+@utility animate-slide {
+  animation: diu-slide var(--p-duration-slow) ease-out;
+}

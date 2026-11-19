@@ -1,0 +1,499 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Alert, Button, Card, Field, Input, Select, toast, useTurnstile } from '@diu/ui'
+import { api, ApiError } from '../lib/api'
+import { login, reloadMe } from '../features/auth/session'
+import { useAuth } from '../features/auth/store'
+
+function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-md">
+      <Card className="p-6 sm:p-8">
+        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
+        <div className="mt-6">{children}</div>
+      </Card>
+    </div>
+  )
+}
+
+const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong')
+
+export function Login() {
+  const navigate = useNavigate()
+  const status = useAuth((s) => s.status)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const ts = useTurnstile(SITE_KEY)
+  if (status === 'signed_in') return <Navigate to="/dashboard" replace />
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await login(email, password, ts.token)
+      navigate('/dashboard')
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.code === 'RATE_LIMITED'
+          ? 'Too many attempts. Wait a minute and try again.'
+          : errText(err),
+      )
+    } finally {
+      setBusy(false)
+      if (ts.required) ts.reset()
+    }
+  }
+  return (
+    <AuthCard title="Sign in" subtitle="Use the email and password you registered with.">
+      <form className="grid gap-4" onSubmit={submit} noValidate>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Email">
+          {(p) => (
+            <Input
+              {...p}
+              id="login-email"
+              data-testid="login-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Password">
+          {(p) => (
+            <Input
+              {...p}
+              id="login-password"
+              data-testid="login-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </Field>
+        {ts.widget}
+        <Button
+          type="submit"
+          loading={busy}
+          disabled={ts.required && !ts.token}
+          id="login-submit"
+          data-testid="login-submit"
+        >
+          Sign in
+        </Button>
+        <div className="flex justify-between text-sm">
+          <Link className="text-primary hover:underline" to="/forgot" id="link-forgot">
+            Forgot password?
+          </Link>
+          <Link className="text-primary hover:underline" to="/signup" id="link-signup">
+            Create account
+          </Link>
+        </div>
+      </form>
+    </AuthCard>
+  )
+}
+
+type Program = { id: string; code: string; name: string; faculty: string }
+
+export function Signup() {
+  const navigate = useNavigate()
+  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api.get<Program[]>('/programs/public') })
+  const [f, setF] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    programId: '',
+    sscGpa: '',
+    hscGpa: '',
+    hscGroup: 'science',
+    password: '',
+  })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const ts = useTurnstile(SITE_KEY)
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const groups = Object.entries(
+    (programs.data ?? []).reduce<Record<string, Program[]>>((acc, pr) => ((acc[pr.faculty] ??= []).push(pr), acc), {}),
+  )
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const local: Record<string, string> = {}
+    if (f.password.length < 10) local.password = 'At least 10 characters'
+    if (!/^(?:\+?880|0)?1[3-9]\d{8}$/.test(f.phone.trim()))
+      local.phone = 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX)'
+    if (!f.programId) local.programId = 'Choose your program'
+    setErrors(local)
+    if (Object.keys(local).length) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post('/auth/register', {
+        ...f,
+        sscGpa: Number(f.sscGpa),
+        hscGpa: Number(f.hscGpa),
+        turnstileToken: ts.token,
+      })
+      navigate(`/verify?email=${encodeURIComponent(f.email.trim().toLowerCase())}`)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrors(err.fieldErrors)
+        const d = err.details as { warning?: string } | undefined
+        setError(d?.warning ? `${err.message}: ${d.warning}` : err.message)
+      } else setError('Something went wrong')
+    } finally {
+      setBusy(false)
+      if (ts.required) ts.reset()
+    }
+  }
+  return (
+    <AuthCard title="Create your account" subtitle="Candidates only. Staff accounts are created by invitation.">
+      <form className="grid gap-4" onSubmit={submit} noValidate>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Full name" error={errors.fullName}>
+          {(p) => (
+            <Input
+              {...p}
+              id="su-name"
+              data-testid="su-name"
+              autoComplete="name"
+              required
+              value={f.fullName}
+              onChange={set('fullName')}
+            />
+          )}
+        </Field>
+        <Field label="Email" error={errors.email}>
+          {(p) => (
+            <Input
+              {...p}
+              id="su-email"
+              data-testid="su-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={f.email}
+              onChange={set('email')}
+            />
+          )}
+        </Field>
+        <Field label="Mobile number" hint="Bangladeshi number, e.g. 01712345678" error={errors.phone}>
+          {(p) => (
+            <Input
+              {...p}
+              id="su-phone"
+              data-testid="su-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              value={f.phone}
+              onChange={set('phone')}
+            />
+          )}
+        </Field>
+        <Field label="Intended program" error={errors.programId}>
+          {(p) => (
+            <Select
+              {...p}
+              id="su-program"
+              data-testid="su-program"
+              required
+              value={f.programId}
+              onChange={set('programId')}
+            >
+              <option value="">{programs.isLoading ? 'Loading…' : 'Choose a program'}</option>
+              {groups.map(([fac, list]) => (
+                <optgroup key={fac} label={fac}>
+                  {(list ?? []).map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="SSC GPA" error={errors.sscGpa}>
+            {(p) => (
+              <Input
+                {...p}
+                id="su-ssc"
+                data-testid="su-ssc"
+                type="number"
+                step="0.01"
+                min="1"
+                max="5"
+                required
+                value={f.sscGpa}
+                onChange={set('sscGpa')}
+              />
+            )}
+          </Field>
+          <Field label="HSC GPA" error={errors.hscGpa}>
+            {(p) => (
+              <Input
+                {...p}
+                id="su-hsc"
+                data-testid="su-hsc"
+                type="number"
+                step="0.01"
+                min="1"
+                max="5"
+                required
+                value={f.hscGpa}
+                onChange={set('hscGpa')}
+              />
+            )}
+          </Field>
+        </div>
+        <Field label="HSC group">
+          {(p) => (
+            <Select {...p} id="su-group" data-testid="su-group" value={f.hscGroup} onChange={set('hscGroup')}>
+              <option value="science">Science</option>
+              <option value="business_studies">Business Studies</option>
+              <option value="humanities">Humanities</option>
+              <option value="other">Other</option>
+            </Select>
+          )}
+        </Field>
+        <Field
+          label="Password"
+          hint="At least 10 characters. A short phrase is easiest to remember."
+          error={errors.password}
+        >
+          {(p) => (
+            <Input
+              {...p}
+              id="su-password"
+              data-testid="su-password"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={f.password}
+              onChange={set('password')}
+            />
+          )}
+        </Field>
+        {ts.widget}
+        <Button type="submit" loading={busy} disabled={ts.required && !ts.token} id="su-submit" data-testid="su-submit">
+          Create account
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">
+          Already registered?{' '}
+          <Link to="/login" className="text-primary hover:underline">
+            Sign in
+          </Link>
+        </p>
+      </form>
+    </AuthCard>
+  )
+}
+
+function useCooldown() {
+  const [until, setUntil] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (until <= now) return
+    const t = setTimeout(() => setNow(Date.now()), 1000)
+    return () => clearTimeout(t)
+  }, [until, now])
+  return {
+    left: Math.max(0, Math.ceil((until - now) / 1000)),
+    start: () => (setUntil(Date.now() + 60_000), setNow(Date.now())),
+  }
+}
+
+export function Verify() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const user = useAuth((s) => s.user)
+  const email = params.get('email') ?? user?.email ?? ''
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const cd = useCooldown()
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post('/auth/verify-email', { email, code })
+      toast.success('Email verified')
+      if (user) {
+        await reloadMe()
+        navigate('/dashboard')
+      } else navigate('/login')
+    } catch (err) {
+      setError(errText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <AuthCard
+      title="Verify your email"
+      subtitle={`We sent a 6-digit code to ${email || 'your email'}. It expires in 10 minutes.`}
+    >
+      <form className="grid gap-4" onSubmit={submit}>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Verification code">
+          {(p) => (
+            <Input
+              {...p}
+              id="verify-code"
+              data-testid="verify-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="\d{6}"
+              className="h-12 text-center font-mono text-xl tracking-[0.5em]"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            />
+          )}
+        </Field>
+        <Button
+          type="submit"
+          loading={busy}
+          disabled={code.length !== 6}
+          id="verify-submit"
+          data-testid="verify-submit"
+        >
+          Verify
+        </Button>
+        <Button
+          variant="ghost"
+          id="verify-resend"
+          disabled={cd.left > 0 || !email}
+          onClick={async () => {
+            await api.post('/auth/resend-otp', { email, purpose: 'verify_email' }).catch(() => undefined)
+            cd.start()
+            toast('If the address is registered, a new code is on its way.')
+          }}
+        >
+          {cd.left > 0 ? `Resend code in ${cd.left}s` : 'Resend code'}
+        </Button>
+      </form>
+    </AuthCard>
+  )
+}
+
+export function Forgot() {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ts = useTurnstile(SITE_KEY)
+  return (
+    <AuthCard title="Reset your password" subtitle="We'll email you a 6-digit code.">
+      <form
+        className="grid gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setError(null)
+          const failed = await api.post('/auth/forgot', { email, turnstileToken: ts.token }).then(
+            () => false,
+            (err) =>
+              err instanceof ApiError && (err.details as { reason?: string } | undefined)?.reason === 'CAPTCHA_FAILED',
+          )
+          setBusy(false)
+          if (ts.required) ts.reset()
+          if (failed) return setError('Please complete the security check and try again.')
+          navigate(`/reset?email=${encodeURIComponent(email.trim().toLowerCase())}`)
+        }}
+      >
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Email">
+          {(p) => (
+            <Input
+              {...p}
+              id="forgot-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          )}
+        </Field>
+        {ts.widget}
+        <Button type="submit" loading={busy} disabled={ts.required && !ts.token} id="forgot-submit">
+          Send code
+        </Button>
+      </form>
+    </AuthCard>
+  )
+}
+
+export function Reset() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const [f, setF] = useState({ code: '', password: '' })
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const email = params.get('email') ?? ''
+  return (
+    <AuthCard title="Choose a new password" subtitle={`Enter the code sent to ${email}.`}>
+      <form
+        className="grid gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setError(null)
+          try {
+            await api.post('/auth/reset', { email, ...f })
+            toast.success('Password changed. Sign in with your new password.')
+            navigate('/login')
+          } catch (err) {
+            const d = err instanceof ApiError ? (err.details as { warning?: string } | undefined) : undefined
+            setError(d?.warning ? `${errText(err)}: ${d.warning}` : errText(err))
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field label="Code">
+          {(p) => (
+            <Input
+              {...p}
+              id="reset-code"
+              inputMode="numeric"
+              maxLength={6}
+              value={f.code}
+              onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })}
+            />
+          )}
+        </Field>
+        <Field label="New password" hint="At least 10 characters">
+          {(p) => (
+            <Input
+              {...p}
+              id="reset-password"
+              type="password"
+              autoComplete="new-password"
+              value={f.password}
+              onChange={(e) => setF({ ...f, password: e.target.value })}
+            />
+          )}
+        </Field>
+        <Button type="submit" loading={busy} id="reset-submit">
+          Change password
+        </Button>
+      </form>
+    </AuthCard>
+  )
+}

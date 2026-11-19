@@ -1,0 +1,101 @@
+# DIU Admission edge (§5.4, §13.1). Two modes:
+#   multi-origin (prod):  CANDIDATE_HOST / CONSOLE_HOST / API_HOST set to real domains → automatic HTTPS
+#   single address (dev / small deployments): SITE_ADDRESS=:8080 → / candidate, /console, /v1 api
+{
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Resource-Policy same-site
+		X-Frame-Options DENY
+		-Server
+	}
+}
+
+(spa) {
+	# Static assets only (JS/CSS/HTML/SVG/wasm): ~3× smaller transfers. API JSON is deliberately not compressed
+	# (no BREACH-style oracle next to tokens).
+	encode zstd gzip
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	header /index.html Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}
+
+(api) {
+	@internal path /v1/metrics
+	respond @internal 404
+	reverse_proxy {$API_UPSTREAM:api:3000} {
+		lb_policy least_conn
+		health_uri /v1/health
+		health_interval 5s
+	}
+}
+
+# Strictest CSP: candidate exam origin (Trusted Types, no inline, no eval, camera only here).
+(csp_candidate) {
+	# 'wasm-unsafe-eval' only allows WebAssembly compilation (self-hosted MediaPipe for webcam proctoring), not JS eval.
+	header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {$TURNSTILE_ORIGIN:}; frame-src 'self' {$TURNSTILE_ORIGIN:}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$S3_PUBLIC_ORIGIN:}; media-src 'self' blob: mediastream:; worker-src 'self' blob:; font-src 'self'; connect-src 'self' {$API_CONNECT:} wss://{$API_HOST:localhost} {$S3_PUBLIC_ORIGIN:} {$TURNSTILE_ORIGIN:}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types default"
+	header Permissions-Policy "camera=(self), microphone=(), geolocation=(), fullscreen=(self)"
+}
+(csp_console) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self' {$TURNSTILE_ORIGIN:}; frame-src 'self' {$TURNSTILE_ORIGIN:}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$S3_PUBLIC_ORIGIN:}; font-src 'self'; worker-src 'self' blob:; connect-src 'self' {$API_CONNECT:} wss://{$API_HOST:localhost} {$S3_PUBLIC_ORIGIN:} {$TURNSTILE_ORIGIN:}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
+}
+
+{$CANDIDATE_HOST:exam.localhost} {
+	import security
+	import csp_candidate
+	handle /v1/* {
+		import api
+	}
+	handle {
+		root * /srv/candidate
+		import spa
+	}
+}
+
+{$CONSOLE_HOST:console.localhost} {
+	import security
+	import csp_console
+	handle /v1/* {
+		import api
+	}
+	# The console is built under /console/ so one image serves both modes.
+	redir / /console/ 302
+	handle_path /console* {
+		root * /srv/console
+		import spa
+	}
+}
+
+{$API_HOST:api.localhost} {
+	import security
+	import api
+}
+
+# Single-address path mode.
+{$SITE_ADDRESS:http://:8080} {
+	import security
+	handle /v1/* {
+		import api
+	}
+	handle_path /console* {
+		import csp_console
+		root * /srv/console
+		import spa
+	}
+	handle {
+		import csp_candidate
+		root * /srv/candidate
+		import spa
+	}
+}

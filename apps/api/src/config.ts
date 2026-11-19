@@ -1,0 +1,78 @@
+import { z } from 'zod'
+
+const bool = z.union([z.boolean(), z.string()]).transform((v) => v === true || v === 'true' || v === '1')
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(3000),
+  HOST: z.string().default('0.0.0.0'),
+  APP_ORIGIN_CANDIDATE: z.url().default('http://localhost:5173'),
+  APP_ORIGIN_CONSOLE: z.url().default('http://localhost:5174'),
+  API_ORIGIN: z.url().default('http://localhost:3000'),
+  APP_ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'APP_ENCRYPTION_KEY must be 32 bytes, base64'),
+  JWT_SECRET: z.string().min(32),
+  COOKIE_SECRET: z.string().min(16),
+  DATABASE_URL: z.string().min(1),
+  DATABASE_DIRECT_URL: z.string().optional(),
+  DB_POOL_MAX: z.coerce.number().int().default(20),
+  VALKEY_URL: z.string().min(1),
+  FLUSH_INTERVAL_MS: z.coerce.number().int().min(500).default(10_000),
+  EMAIL_DRIVER: z.enum(['smtp', 'console']).default('smtp'),
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_SECURE: bool.default(false),
+  EMAIL_FROM: z.string().default('DIU Admission <no-reply@example.edu>'),
+  EMAIL_RATE_PER_MIN: z.coerce.number().int().min(1).default(60),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  ARGON2_MEMORY_KIB: z.coerce.number().int().min(1024).default(65_536),
+  /**
+   * Which proxies may set X-Forwarded-For. Default: private networks only (Caddy on the internal Docker network), so the
+   * first PUBLIC address in the chain is the client — an outside client can't spoof its IP. `true` (trust everything)
+   * is refused in production.
+   */
+  TRUST_PROXY: z
+    .string()
+    .default('loopback,linklocal,uniquelocal')
+    .transform((v): boolean | string | number =>
+      v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? Number(v) : v,
+    ),
+  RUN_MIGRATIONS: bool.default(false),
+  /** Cloudflare Turnstile: when set, register/login/forgot require a valid token (fail closed). */
+  TURNSTILE_SECRET: z.string().optional(),
+  TURNSTILE_VERIFY_URL: z.url().default('https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+  S3_ENDPOINT: z.string().optional(),
+  /** Public URL browsers use for presigned links (defaults to S3_ENDPOINT). */
+  S3_PUBLIC_ENDPOINT: z.string().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: bool.default(false),
+  /** Dev/test only: multiplies every per-route rate limit (all local traffic shares 127.0.0.1). Ignored in production. */
+  RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(1000).default(1),
+})
+
+export type Config = z.infer<typeof schema> & { isProd: boolean; isTest: boolean; encryptionKey: Buffer }
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env)
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n')
+    throw new Error(`Invalid environment:\n${issues}`)
+  }
+  const c = parsed.data
+  if (c.NODE_ENV === 'production' && !c.TURNSTILE_VERIFY_URL.startsWith('https://'))
+    throw new Error('TURNSTILE_VERIFY_URL must be https in production')
+  if (c.NODE_ENV === 'production' && c.TRUST_PROXY === true)
+    throw new Error('TRUST_PROXY=true lets clients spoof their IP; list the proxy networks instead')
+  return {
+    ...c,
+    isProd: c.NODE_ENV === 'production',
+    isTest: c.NODE_ENV === 'test',
+    encryptionKey: Buffer.from(c.APP_ENCRYPTION_KEY, 'base64'),
+  }
+}

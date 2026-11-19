@@ -1,0 +1,11 @@
+{
+  "name": "@diu/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.react.json": "./tsconfig.react.json",
+    "./vitest": "./vitest.preset.js"
+  }
+}
