@@ -2,6 +2,19 @@
 @import '@diu/ui/styles.css';
 @source './';
 
+/* DIU display type (R-065): Manrope, latin subset only, self-hosted (CSP `font-src 'self'`). The console does not load it. */
+@font-face {
+  font-family: 'Manrope Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /*
  * Landing page motion (CSS only: no JS, so it works in the prerendered HTML and with JS disabled).
  * The hero <h1> is the LCP element: it never starts hidden. Everything here uses semantic tokens.
@@ -82,7 +95,152 @@
   }
 }
 
+/* Count-up: the number is a CSS counter driven by a view() timeline (see .lp-num below). */
+@property --n {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes lp-count {
+  from {
+    --n: 0;
+  }
+}
+@keyframes lp-kenburns {
+  to {
+    transform: scale(1.12);
+  }
+}
+@keyframes lp-clip {
+  from {
+    clip-path: inset(10% 7% round 1.5rem);
+  }
+  to {
+    clip-path: inset(0 0 round 1.5rem);
+  }
+}
+@keyframes lp-parallax {
+  from {
+    translate: 0 -5%;
+  }
+  to {
+    translate: 0 5%;
+  }
+}
+/* Header: transparent over the landing photo at the top, frosted once scrolled; condenses 4rem -> 3.5rem. */
+@keyframes hdr-top {
+  from {
+    background-color: transparent;
+    border-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    --foreground: var(--on-brand);
+    --muted-foreground: oklch(100% 0 0 / 0.78);
+    --muted: oklch(100% 0 0 / 0.16);
+  }
+}
+@keyframes hdr-condense {
+  to {
+    height: 3.5rem;
+  }
+}
+@keyframes hdr-shadow {
+  from {
+    box-shadow: none;
+  }
+  to {
+    box-shadow: var(--shadow-pop);
+  }
+}
+/* Route view transitions (react-router `viewTransition`): a short fade plus an 8px slide. */
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+::view-transition-old(root) {
+  animation: vt-out 220ms ease both;
+}
+::view-transition-new(root) {
+  animation: vt-in 220ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
 @layer components {
+  .hdr {
+    view-transition-name: site-header;
+  }
+  @supports (animation-timeline: scroll()) {
+    .hdr {
+      animation: hdr-shadow linear both;
+      animation-timeline: scroll();
+      animation-range: 0 120px;
+    }
+    .hdr-bar {
+      animation: hdr-condense linear both;
+      animation-timeline: scroll();
+      animation-range: 0 120px;
+    }
+    .hdr-home {
+      animation:
+        hdr-top linear both,
+        hdr-shadow linear both;
+      animation-timeline: scroll(), scroll();
+      animation-range:
+        0 80px,
+        80px 160px;
+    }
+  }
+  /* Hero: slow Ken Burns zoom (transform only). */
+  .lp-kenburns {
+    animation: lp-kenburns 24s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  /* Count-up: --n falls back to the final number (--to), so it is correct wherever the animation is off. */
+  .lp-num {
+    --n: var(--to);
+    counter-reset: n var(--n);
+  }
+  @supports (animation-timeline: view()) {
+    .lp-num {
+      animation: lp-count linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 35%;
+    }
+    .lp-num-fallback {
+      display: none;
+    }
+    .lp-num::after {
+      content: counter(n);
+    }
+  }
+  /* Campus band: revealed by a growing clip while scrolling in, with a gentle parallax on the photo. */
+  .lp-parallax {
+    scale: 1.12;
+  }
+  @supports (animation-timeline: view()) {
+    .lp-clip {
+      animation: lp-clip linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+    .lp-parallax {
+      animation: lp-parallax linear both;
+      animation-timeline: view();
+    }
+  }
   /* Staggered entrance: set the delay with `[--d:120ms]`. */
   .lp-rise {
     animation: lp-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
@@ -103,7 +261,7 @@
     animation: lp-float 6s ease-in-out infinite;
   }
   .lp-shine {
-    background-image: linear-gradient(90deg, var(--primary), var(--accent), var(--primary));
+    background-image: linear-gradient(90deg, var(--on-brand), var(--brand-green), var(--on-brand));
     background-size: 200% auto;
     background-clip: text;
     -webkit-background-clip: text;
@@ -171,7 +329,14 @@
     .lp-pick,
     .lp-check,
     .lp-ping,
-    .lp-marquee {
+    .lp-marquee,
+    .lp-kenburns,
+    .lp-num,
+    .lp-clip,
+    .lp-parallax,
+    .hdr,
+    .hdr-bar,
+    .hdr-home {
       animation: none !important;
     }
   }

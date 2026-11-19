@@ -4,6 +4,8 @@ import { AppTree } from './app/AppTree'
 import { Shell } from './app/Shell'
 import { Landing } from './pages/Landing'
 
+export { HERO_SIZES, HERO_SRCSET } from './lib/brand'
+
 // The signed-out landing routes (Shell + Landing, as in app/router.tsx), rendered with the router that matches `location`.
 function LandingRoutes({ location }: { location: string }) {
   return (

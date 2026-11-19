@@ -1,20 +1,66 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
+import { CircleCheck } from 'lucide-react'
 import { Alert, Button, Card, Field, Input, Select, toast, useTurnstile } from '@diu/ui'
 import { api, ApiError } from '../lib/api'
 import { login, reloadMe } from '../features/auth/session'
 import { useAuth } from '../features/auth/store'
+import { CAMPUS_SRCSET } from '../lib/brand'
 
 function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-md">
-      <Card className="p-6 sm:p-8">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
-        <div className="mt-6">{children}</div>
-      </Card>
+    <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:items-start lg:gap-12 lg:py-10">
+      <div className="mx-auto w-full max-w-md">
+        <Card className="p-6 sm:p-8">
+          <h1 className="font-display text-xl font-bold tracking-tight">{title}</h1>
+          {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
+          <div className="mt-6">{children}</div>
+        </Card>
+      </div>
+      <AuthAside />
     </div>
+  )
+}
+
+const AUTH_FACTS = ['54 minutes, 50 questions', 'Online or in a campus lab', 'Results published to everyone at once']
+
+/** Campus photo panel beside the form (lg and up only; `display: none` below, so the lazy image is never fetched there). */
+function AuthAside() {
+  return (
+    <aside
+      aria-label="About the DIU admission test"
+      className="isolate sticky top-24 hidden min-h-[28rem] overflow-hidden rounded-3xl bg-brand-navy text-on-brand shadow-pop lg:flex lg:h-[calc(100dvh-8rem)] lg:flex-col lg:justify-end"
+    >
+      <img
+        src="/brand/campus-768.webp"
+        srcSet={CAMPUS_SRCSET}
+        sizes="50vw"
+        width={1280}
+        height={533}
+        loading="lazy"
+        decoding="async"
+        alt=""
+        aria-hidden
+        className="absolute inset-0 -z-20 size-full object-cover"
+      />
+      <div
+        aria-hidden
+        className="absolute inset-0 -z-10 bg-linear-to-t from-brand-navy via-brand-navy/80 to-brand-navy/40"
+      />
+      <div className="grid gap-5 p-8">
+        <img src="/brand/crest-128.png" width="64" height="64" alt="" className="size-16" loading="lazy" />
+        <p className="font-display text-3xl font-bold leading-tight tracking-tight">One test. Every DIU program.</p>
+        <ul className="grid gap-2 text-sm">
+          {AUTH_FACTS.map((t) => (
+            <li key={t} className="flex items-center gap-2">
+              <CircleCheck className="size-4 shrink-0 text-brand-green" aria-hidden />
+              {t}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
   )
 }
 
@@ -91,10 +137,10 @@ export function Login() {
           Sign in
         </Button>
         <div className="flex justify-between text-sm">
-          <Link className="text-primary hover:underline" to="/forgot" id="link-forgot">
+          <Link className="text-primary hover:underline" to="/forgot" id="link-forgot" viewTransition>
             Forgot password?
           </Link>
-          <Link className="text-primary hover:underline" to="/signup" id="link-signup">
+          <Link className="text-primary hover:underline" to="/signup" id="link-signup" viewTransition>
             Create account
           </Link>
         </div>
@@ -293,7 +339,7 @@ export function Signup() {
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           Already registered?{' '}
-          <Link to="/login" className="text-primary hover:underline">
+          <Link to="/login" id="link-login" className="text-primary hover:underline" viewTransition>
             Sign in
           </Link>
         </p>

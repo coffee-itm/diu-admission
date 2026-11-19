@@ -1,6 +1,6 @@
 /* Dark mode overrides of semantic tokens. `data-theme` is set before first paint by theme-init.js. */
 :root[data-theme='dark'] {
-  --background: var(--p-slate-950);
+  --background: oklch(16.8% 0.045 254.4);
   --foreground: var(--p-slate-100);
   --surface: var(--p-slate-900);
   --surface-raised: var(--p-slate-850);
@@ -9,12 +9,13 @@
   --border-strong: var(--p-slate-700);
   --muted: var(--p-slate-850);
   --muted-foreground: var(--p-slate-400);
-  --primary: var(--p-blue-500);
+  --primary: var(--p-diu-blue-400);
   --primary-hover: var(--p-blue-300);
   --primary-foreground: var(--p-slate-950);
   --primary-soft: oklch(30% 0.09 262);
   --primary-soft-foreground: var(--p-blue-300);
-  --accent: var(--p-teal-400);
+  --accent: var(--p-diu-green-400);
+  --brand-navy: var(--p-diu-navy-900);
   --success: var(--p-green-400);
   --success-soft: oklch(28% 0.06 150);
   --warning: var(--p-amber-400);

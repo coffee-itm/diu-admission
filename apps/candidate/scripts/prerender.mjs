@@ -10,12 +10,15 @@ const marker = '<div id="root"></div>'
 const shell = readFileSync(index, 'utf8')
 if (!shell.includes(marker)) throw new Error(`prerender: ${marker} not found in dist/index.html`)
 copyFileSync(index, join(root, 'dist/app.html'))
-const { render } = await import(pathToFileURL(join(root, 'dist-ssr/prerender.js')).href)
+const { render, HERO_SRCSET, HERO_SIZES } = await import(pathToFileURL(join(root, 'dist-ssr/prerender.js')).href)
 const html = render()
 if (!html.includes('<h1')) throw new Error('prerender: rendered HTML has no <h1>')
+// The hero photo is the LCP element on `/`: preload it from index.html only, so app.html routes never fetch it.
+const preload = `<link rel="preload" as="image" imagesrcset="${HERO_SRCSET}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`
+if (!shell.includes('</head>')) throw new Error('prerender: </head> not found in dist/index.html')
 writeFileSync(
   index,
-  shell.replace(marker, () => `<div id="root">${html}</div>`),
+  shell.replace('</head>', () => `${preload}</head>`).replace(marker, () => `<div id="root">${html}</div>`),
 )
 rmSync(join(root, 'dist-ssr'), { recursive: true, force: true })
 console.log(`prerendered / (${html.length} bytes); dist/app.html = empty shell`)

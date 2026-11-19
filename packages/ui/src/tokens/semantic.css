@@ -9,12 +9,16 @@
   --border-strong: var(--p-slate-300);
   --muted: var(--p-slate-100);
   --muted-foreground: var(--p-slate-600);
-  --primary: var(--p-blue-600);
-  --primary-hover: var(--p-blue-700);
+  --primary: var(--p-diu-blue-600);
+  --primary-hover: var(--p-diu-navy-700);
   --primary-foreground: var(--p-slate-0);
-  --primary-soft: var(--p-blue-50);
-  --primary-soft-foreground: var(--p-blue-700);
-  --accent: var(--p-teal-600);
+  --primary-soft: var(--p-diu-blue-50);
+  --primary-soft-foreground: var(--p-diu-navy-700);
+  --accent: var(--p-diu-green-700);
+  /* Brand surfaces: navy bands and photo overlays. `brand-green` is decorative (fills, never body text); `on-brand` is text on navy. */
+  --brand-navy: var(--p-diu-navy-900);
+  --brand-green: var(--p-diu-green-600);
+  --on-brand: var(--p-slate-0);
   --success: var(--p-green-600);
   --success-soft: var(--p-green-50);
   --warning: var(--p-amber-600);
@@ -22,7 +26,7 @@
   --danger: var(--p-red-600);
   --danger-soft: var(--p-red-50);
   --danger-foreground: var(--p-slate-0);
-  --ring: var(--p-blue-500);
+  --ring: var(--p-diu-blue-600);
   --overlay: oklch(20% 0.03 265 / 0.5);
   --radius: var(--p-radius-md);
   --density: 1;

@@ -11,4 +11,14 @@ describe('prerender', () => {
     expect(html).toContain('data-testid="cta-signup"')
     expect(html).not.toContain('<script')
   })
+
+  // R-065: the hero photo and the crest are in the HTML, with intrinsic sizes (no layout shift, LCP preloadable).
+  it('contains the hero photo and the sized crest', () => {
+    const html = render()
+    expect(html).toContain('/brand/students-768.webp')
+    expect(/<img[^>]*src="\/brand\/crest-64\.png"[^>]*>/.exec(html)?.[0]).toMatch(
+      /width="\d+"[^>]*height="\d+"|height="\d+"[^>]*width="\d+"/,
+    )
+    expect(/<img[^>]*students-768\.webp[^>]*>/.exec(html)?.[0]).toMatch(/fetchpriority="high"/i)
+  })
 })
