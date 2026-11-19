@@ -83,3 +83,7 @@ All in `@diu/ui`, typed, tokens only, no dependencies, tree-shakeable (the candi
 | `ResponsiveTable` | Data-driven (`columns`, `rows`, `rowKey`, `caption`, `empty`). Table with sticky first column from `sm`; card list below. Cells render in both layouts, so they must not carry ids or test ids. |
 
 Not built, because there is no backend for them: file drop / document upload, admit card, application status.
+
+## Console shell (R-068)
+
+`apps/console/src/app/Shell.tsx`, tokens only, no new ones. Sidebar: `bg-surface` on `border-border`, 240 px, collapsing to a 64 px icon rail (`transition-[width]` 200 ms, off under `prefers-reduced-motion`; choice kept in `localStorage` key `diu.console.nav.collapsed`). Section headings are `h2` at `text-[11px] uppercase tracking-wider text-muted-foreground` (screen-reader only when collapsed). Active item: `bg-primary-soft text-primary-soft-foreground` plus a 2 px `before:bg-primary-soft-foreground` bar (navy in light, blue 300 in dark). Header: `bg-surface/90` blur, breadcrumbs (`Breadcrumbs`, hidden on Home) in its second row, 44 px controls below `lg`. The crest is `public/brand/crest-64.png`, served same-origin under the console base (`import.meta.env.BASE_URL`), so `img-src 'self'` holds. Sidebar and header carry a `view-transition-name`, so a route change only fades the page body. Overlays opened from state (drawer, ⌘K) return focus themselves because Radix only restores it to a `Trigger`.

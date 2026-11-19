@@ -1,3 +1,31 @@
 @import 'tailwindcss';
 @import '@diu/ui/styles.css';
 @source './';
+
+/* Route view transitions (react-router `viewTransition`): a short fade plus a small slide of the page only; the
+   sidebar and header carry their own view-transition-name so they stay put. */
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+::view-transition-old(root) {
+  animation: vt-out 150ms ease both;
+}
+::view-transition-new(root) {
+  animation: vt-in 200ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

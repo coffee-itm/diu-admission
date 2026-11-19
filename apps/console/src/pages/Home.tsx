@@ -1,13 +1,16 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, ClipboardCheck, FileQuestion, Activity, Trophy } from 'lucide-react'
+import { ArrowRight, CheckCircle2, FileQuestion, Activity, Trophy } from 'lucide-react'
 import type { StaffQuestion } from '@diu/schemas'
-import { Button, Card, CardBody, CardHeader, PageHeader, Stat } from '@diu/ui'
+import { Alert, Button, Card, CardBody, CardHeader, PageHeader, Skeleton, Stat } from '@diu/ui'
 import { api } from '../lib/api'
 import { useAuth, useCan } from '../lib/auth'
 import { fmtDateTime, ROLE_LABEL } from '../lib/format'
 import { StatusBadge, useExams } from '../app/common'
 import { Recommendations } from './ai'
+import { attentionItems } from './attention'
+
+const statLink = 'block rounded-lg transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
 
 export function Home() {
   const user = useAuth((s) => s.user)
@@ -31,43 +34,67 @@ export function Home() {
   })
   const approved = (health.data ?? []).filter((r) => r.status === 'approved').reduce((a, r) => a + r.n, 0)
   const active = (exams.data ?? []).filter((e) => ['scheduled', 'live'].includes(e.status))
+  const reviewer = can('question.review_dept') || can('question.approve_final')
+  const attentionLoading = (can('exam.view') && exams.isLoading) || (reviewer && queue.isLoading)
+  const attentionFailed = (reviewer && queue.isError) || (can('exam.view') && exams.isError)
+  const attention = attentionItems({ queue: queue.data?.length ?? 0, exams: exams.data ?? [], now: new Date(), can })
   return (
     <div>
       <PageHeader
         title={`Hello, ${user?.name.split(' ')[0] ?? ''}`}
         description={`${ROLE_LABEL[user?.role ?? '']} · DIU Admission console`}
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {can('question.view') ? <Stat label="Approved questions (in scope)" value={approved} /> : null}
-        {queue.data ? (
-          <Stat
-            label="Awaiting your review"
-            value={queue.data.length}
-            tone={queue.data.length ? 'warning' : undefined}
-          />
-        ) : null}
-        {can('question.write') ? (
-          <Stat label="My questions" value={(mine.data?.meta?.total as number | undefined) ?? '—'} />
-        ) : null}
-        {can('exam.view') ? <Stat label="Active exams" value={active.length} /> : null}
-      </div>
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        {can('question.view') ? <Recommendations /> : null}
-        {queue.data && queue.data.length ? (
-          <Card>
-            <CardHeader
-              title="Review queue"
-              description="Questions waiting for your decision"
+      <Card className="mb-6" data-testid="home-attention">
+        <CardHeader title="Needs your attention" description="What to look at first today" />
+        <CardBody className="grid gap-2">
+          {attentionLoading ? (
+            <>
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </>
+          ) : attentionFailed ? (
+            <Alert
+              tone="danger"
+              title="Couldn't load what needs your attention"
               action={
-                <Button asChild size="sm" variant="secondary">
-                  <Link to="/reviews">
-                    <ClipboardCheck /> Open
-                  </Link>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (queue.isError) void queue.refetch()
+                    if (exams.isError) void exams.refetch()
+                  }}
+                >
+                  Retry
                 </Button>
               }
             />
-            <CardBody className="grid gap-2">
-              {queue.data.slice(0, 5).map((q) => (
+          ) : attention.length === 0 ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <CheckCircle2 className="size-4 text-accent" aria-hidden /> Nothing needs your attention
+            </p>
+          ) : (
+            attention.map((a) => (
+              <div
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{a.title}</p>
+                  {a.detail ? <p className="text-xs text-muted-foreground">{a.detail}</p> : null}
+                </div>
+                <Button asChild size="sm" variant="secondary">
+                  <Link to={a.to} viewTransition>
+                    {a.cta} <ArrowRight />
+                  </Link>
+                </Button>
+              </div>
+            ))
+          )}
+          {queue.data && queue.data.length ? (
+            <div className="mt-1 grid gap-1 border-t border-border pt-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">First in the queue</p>
+              {queue.data.slice(0, 3).map((q) => (
                 <Link
                   key={q.id}
                   to={`/questions/${q.id}`}
@@ -77,9 +104,29 @@ export function Home() {
                   <StatusBadge value={q.status} />
                 </Link>
               ))}
-            </CardBody>
-          </Card>
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {can('question.view') ? (
+          <Link to="/questions" className={statLink}>
+            <Stat label="Approved questions (in scope)" value={approved} />
+          </Link>
         ) : null}
+        {can('question.write') ? (
+          <Link to="/questions" className={statLink}>
+            <Stat label="My questions" value={(mine.data?.meta?.total as number | undefined) ?? '—'} />
+          </Link>
+        ) : null}
+        {can('exam.view') ? (
+          <Link to="/exams" className={statLink}>
+            <Stat label="Active exams" value={active.length} />
+          </Link>
+        ) : null}
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        {can('question.view') ? <Recommendations /> : null}
         {can('question.write') ? (
           <Card>
             <CardHeader
