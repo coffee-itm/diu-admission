@@ -23,6 +23,8 @@ jobs:
       - run: pnpm test
       - name: Integration (Testcontainers — Postgres + Valkey)
         run: pnpm test:integration
+        env:
+          TEST_LOG_LEVEL: error # unhandled 500s print their error + stack (D-11); ~3 expected lines per run
       - name: OpenAPI is up to date (run `pnpm openapi` and commit docs/api/openapi.json)
         run: pnpm openapi && git diff --exit-code docs/api/openapi.json
       - run: pnpm build
