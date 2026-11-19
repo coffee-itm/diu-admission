@@ -42,6 +42,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The `exam.close` / `exam.close_partial` audit entries record how many sessions ended with each status (D-19).
 - `EMAIL_DRIVER` accepts only `smtp` | `console`. Use SES through its SMTP credentials (D-06c).
 - The whole repository is now Prettier-formatted, so the `lint-staged` check passes (D-16).
 
@@ -61,9 +62,13 @@ All notable changes to this project are documented here. The format follows
   `Idempotency-Key`, and the auto-submit at time-up keeps retrying until the grace period ends.
 - D-15: the REST fallback no longer gets stuck "offline" after one failed call (which stopped heartbeats), and an ended
   session now shows the true outcome (submitted vs. terminated) instead of nothing.
+- D-19: a terminate/disqualify decision that couldn't be applied straight away (session busy) is now kept until it is
+  applied; a later submit, expiry or exam close can't turn it into "submitted", and the session accepts no more answers
+  meanwhile. D-20: a multi-device resume that triggers the policy now ends the session. D-21: a reconnect after the
+  grace period gets the true outcome, or a prompt retry when busy.
 - The CI workflow had invalid YAML (flow mappings containing `${{ }}`), so GitHub would have rejected it.
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-11, D-18, D-19,
-D-20, D-21, D-22 and D-23 are open. The CI `images` job (Trivy/Syft) is red (D-22).
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-08, D-09, D-11, D-18, D-22,
+D-23 and D-24 are open. The CI `images` job (Trivy/Syft) is red (D-22).

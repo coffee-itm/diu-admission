@@ -87,7 +87,7 @@ export async function submitExam() {
     // Re-drain on every attempt: the server ignores body changes for a key it has seen, but a first try may not have landed.
     const messages = (await channel?.drain()) ?? []
     try {
-      const r = await api.post<{ submitted: boolean; releaseAt: string | null }>(
+      const r = await api.post<{ submitted: boolean; status?: string; releaseAt: string | null }>(
         `/sessions/${s.sessionId}/submit`,
         messages.length ? { messages } : {},
         { idempotencyKey },
@@ -95,7 +95,9 @@ export async function submitExam() {
       await channel?.clear()
       channel?.stop()
       channel = null
-      useExam.getState().end({ kind: 'submitted' })
+      // D-19: a pending policy decision wins over the submit; show the applied outcome, not "submitted".
+      if (r.status === 'terminated' || r.status === 'disqualified') onServer({ t: 'terminated', reason: r.status })
+      else useExam.getState().end({ kind: 'submitted' })
       return r
     } catch (e) {
       if (attempt >= RETRY_MS.length || !retryable(e)) {

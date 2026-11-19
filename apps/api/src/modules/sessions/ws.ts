@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { authorize } from '@diu/domain'
 import { eq, sessions } from '@diu/db'
 import { signedEnvelope, wsHello, type ServerMessage } from '@diu/schemas'
-import { finalizeOrQueue, finalizeSession } from '../../core/finalize'
+import { finalizeOrQueue, finalizeSession, getPendingFinal } from '../../core/finalize'
 import { K } from '../../core/keys'
 import { withSessionLock } from '../../core/sessionLock'
 import {
@@ -72,6 +72,13 @@ const routes: FastifyPluginAsync = async (app) => {
         socket.close(4410, 'ended')
       }
 
+      // D-21: finalize as expired (a stronger pending decision may win); undefined = busy (CONFLICT), caller retries.
+      const expireNow = (sid: string) =>
+        finalizeSession(ctx, sid, 'expired', 'deadline').catch((e: unknown) => {
+          if (e instanceof AppError && e.code === 'CONFLICT') return undefined
+          throw e
+        })
+
       const onHello = async (raw: unknown) => {
         const h = wsHello.safeParse(raw)
         if (!h.success) return fail('VALIDATION_FAILED', 'Bad hello')
@@ -82,8 +89,17 @@ const routes: FastifyPluginAsync = async (app) => {
         if (m.status === 'finalizing') return fail('CONFLICT', 'Session is being finalized, retry', RETRY_CLOSE)
         if (m.status !== 'active') return ended(h.data.sessionId, m.status)
         if (isPastGrace(m)) {
-          await finalizeSession(ctx, h.data.sessionId, 'expired', 'deadline')
-          return fail('SESSION_EXPIRED', 'Time is up', 4410)
+          // D-21: tell the candidate the real outcome (a pending decision may win over `expired`); busy -> retry.
+          const r = await expireNow(h.data.sessionId)
+          if (!r) return fail('CONFLICT', 'Session is being finalized, retry', RETRY_CLOSE)
+          return ended(h.data.sessionId, r.status)
+        }
+        // D-19: a policy decision is waiting to be applied (its job may have been lost): apply it now, or re-queue it.
+        const pend = await getPendingFinal(ctx, h.data.sessionId)
+        if (pend) {
+          const r = await finalizeOrQueue(ctx, h.data.sessionId, pend.status, pend.reason)
+          if (!r) return fail('CONFLICT', 'Session is being finalized, retry', RETRY_CLOSE)
+          return ended(h.data.sessionId, r.status)
         }
         // Offline log (§12.5): only trusted to make the gap LONGER, and only if its HMAC verifies.
         let clientGapSec: number | null = null
@@ -200,7 +216,14 @@ const routes: FastifyPluginAsync = async (app) => {
             socket.close(RETRY_CLOSE, 'retry')
           } else if (e instanceof AppError) {
             send(socket, { t: 'nack', seq, code: e.code })
-            if (e.code === 'SESSION_EXPIRED') await finalizeSession(ctx, sessionId, 'expired', 'deadline')
+            if (e.code === 'SESSION_EXPIRED') {
+              const r = await expireNow(sessionId)
+              if (r) await ended(sessionId, r.status)
+              else {
+                poisoned = true
+                socket.close(RETRY_CLOSE, 'retry')
+              }
+            }
             if (e.code === 'SESSION_TERMINATED') socket.close(4410, 'ended')
           }
         } finally {

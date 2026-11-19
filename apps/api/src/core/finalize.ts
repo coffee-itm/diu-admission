@@ -34,12 +34,16 @@ import {
   ensureHot,
   getAnswers,
   getCounts,
+  getPendingFinal,
   publishToConsole,
   publishToSession,
+  recordPendingFinal,
   riskOf,
   type HotAnswer,
   type PaperEntry,
 } from './sessions'
+
+export { getPendingFinal, recordPendingFinal }
 
 /** Writes the hot answers + counters of one session to Postgres (one multi-row upsert). */
 export async function flushSession(ctx: Ctx, sessionId: string, db: DbOrTx = ctx.db) {
@@ -119,10 +123,14 @@ async function closeHot(ctx: Ctx, sessionId: string, status: string) {
     .expire(K.answers(sessionId), 3600)
     .expire(K.counts(sessionId), 3600)
     .expire(K.paper(sessionId), 3600)
+    .del(K.pendingFinal(sessionId))
     .exec()
 }
 
 export type FinalReason = 'submitted' | 'expired' | 'terminated' | 'disqualified'
+
+/** D-19 strength order: a stronger decision is never replaced by a weaker one. */
+const STRENGTH: Record<FinalReason, number> = { disqualified: 3, terminated: 2, submitted: 1, expired: 1 }
 
 /**
  * Submit / expire / terminate (§11.5): flush → score → result (withheld) → session terminal → notify.
@@ -159,7 +167,20 @@ export async function finalizeSession(ctx: Ctx, sessionId: string, reason: Final
     if (row.s.status !== 'active') return { status: row.s.status, already: true }
 
     await ensureHot(ctx, sessionId)
-    await withSessionLock(ctx, sessionId, () => ctx.redis.hset(K.meta(sessionId), 'status', 'finalizing'))
+    // D-19: a pending policy decision stronger than what the caller asks for wins (submit/expiry can't override it).
+    // Read it under the same session lock that flips `finalizing`: a writer that records one while holding the lock
+    // is then always seen, and no writer can record one after the flip (they all see `finalizing`).
+    // Read before the flip: if the read throws, the status is still `active` (the restore below isn't armed yet).
+    const pending = await withSessionLock(ctx, sessionId, async () => {
+      const p = await getPendingFinal(ctx, sessionId)
+      await ctx.redis.hset(K.meta(sessionId), 'status', 'finalizing')
+      return p
+    })
+    if (pending && STRENGTH[pending.status] > STRENGTH[reason]) {
+      ctx.log.info({ sessionId, requested: reason, applied: pending.status }, 'pending decision applied')
+      reason = pending.status
+      detail = pending.reason
+    }
     try {
       const meta = await ensureHot(ctx, sessionId)
       const now = new Date()
@@ -297,6 +318,8 @@ export async function finalizeOrQueue(
   status: 'terminated' | 'disqualified',
   reason: string,
 ) {
+  // Record BEFORE the attempt: a submit/sweep grabbing finLock in between then still applies this decision (closeHot clears the key).
+  await recordPendingFinal(ctx, sessionId, status, reason)
   try {
     return await finalizeSession(ctx, sessionId, status, reason)
   } catch (err) {

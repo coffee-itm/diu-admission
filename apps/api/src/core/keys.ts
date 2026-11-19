@@ -8,6 +8,7 @@ export const K = {
   allow: (id: string) => `diu:sess:${id}:allow`,
   lock: (id: string) => `diu:sess:${id}:lock`,
   finLock: (id: string) => `diu:sess:${id}:fin`,
+  pendingFinal: (id: string) => `diu:sess:${id}:pendfin`,
   qrate: (id: string, minute: number) => `diu:sess:${id}:qrate:${minute}`,
   dirty: 'diu:sess:dirty',
   served: 'diu:served',

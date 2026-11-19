@@ -269,6 +269,9 @@ export async function processMessages(
 ): Promise<ProcessResult> {
   const res: ProcessResult = { acks: [], out: [] }
   assertWritable(meta)
+  // D-19: a policy decision is waiting to be applied: no more writes, no ack (the client keeps the batch pending).
+  if (await ctx.redis.exists(K.pendingFinal(sessionId)))
+    throw new AppError('CONFLICT', 'Session is being finalized, retry')
   if (isPastGrace(meta)) throw new AppError('SESSION_EXPIRED', 'Time is up')
   const paper = await getPaper(ctx, sessionId)
   const byQid = new Map(paper.map((p) => [p.qid, p]))
@@ -364,6 +367,47 @@ async function bumpSeq(ctx: Ctx, sessionId: string, meta: HotMeta, seq: number) 
   await ctx.redis.hset(K.meta(sessionId), 'lastSeq', String(seq))
 }
 
+export type PendingStatus = 'terminated' | 'disqualified'
+
+// Sets the pending decision only if absent or the new status is stronger (disqualified > terminated).
+const RECORD_PENDING = `
+local cur = redis.call('get', KEYS[1])
+if cur then
+  local ok, d = pcall(cjson.decode, cur)
+  if ok and type(d) == 'table' and d.status == 'disqualified' then return 0 end
+  if ok and type(d) == 'table' and d.status == 'terminated' and ARGV[2] ~= 'disqualified' then return 0 end
+end
+redis.call('set', KEYS[1], ARGV[1], 'EX', tonumber(ARGV[3]))
+return 1`
+
+/** D-19: a policy decision that could not be applied yet. Survives until `finalizeSession` applies it (kept here, not in finalize.ts, to avoid an import cycle) (TTL 6 h). */
+export async function recordPendingFinal(ctx: Ctx, sessionId: string, status: PendingStatus, reason: string) {
+  await ctx.redis.eval(
+    RECORD_PENDING,
+    1,
+    K.pendingFinal(sessionId),
+    JSON.stringify({ status, reason }),
+    status,
+    6 * 3600,
+  )
+}
+
+export async function getPendingFinal(
+  ctx: Ctx,
+  sessionId: string,
+): Promise<{ status: PendingStatus; reason: string } | null> {
+  const raw = await ctx.redis.get(K.pendingFinal(sessionId))
+  if (!raw) return null
+  try {
+    const d = JSON.parse(raw) as { status?: string; reason?: string }
+    return d.status === 'terminated' || d.status === 'disqualified'
+      ? { status: d.status, reason: String(d.reason ?? '') }
+      : null
+  } catch {
+    return null
+  }
+}
+
 const WARN_TEXT: Record<string, string> = {
   tab_hidden: 'You left the exam tab.',
   focus_lost: 'The exam window lost focus.',
@@ -441,13 +485,13 @@ export async function recordClientEvent(
 
   const remaining = d.remaining as Record<string, number>
   if (d.action === 'terminate') {
-    return {
-      out,
-      terminate: {
-        reason: `Auto-terminated: ${d.reason}`,
-        status: meta.policy.afterTerminate === 'disqualify' ? 'disqualified' : 'terminated',
-      },
+    const terminate = {
+      reason: `Auto-terminated: ${d.reason}`,
+      status: meta.policy.afterTerminate === 'disqualify' ? ('disqualified' as const) : ('terminated' as const),
     }
+    // D-19: record the decision INSIDE the caller's lock so no other socket/REST/replica write can be acked before it exists.
+    await recordPendingFinal(ctx, sessionId, terminate.status, terminate.reason)
+    return { out, terminate }
   }
   if (d.action === 'warn' || d.action === 'final_warn') {
     const left = remaining[e.type]

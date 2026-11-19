@@ -289,10 +289,12 @@ const routes: FastifyPluginAsyncZod = async (app) => {
         throw new AppError('CONFLICT', `${active.length} candidates are still writing`, { active: active.length })
       // D-13: a session that can't be finalized (lock busy…) keeps the exam open; the audit says what was done, a retry finishes it.
       let finalized = 0
+      const outcomes: Record<string, number> = {}
       const failed: Array<{ sessionId: string; code: string }> = []
       for (const s of active) {
         try {
-          await finalizeSession(ctx, s.id, 'submitted', 'exam closed by staff')
+          const r = await finalizeSession(ctx, s.id, 'submitted', 'exam closed by staff')
+          outcomes[r.status] = (outcomes[r.status] ?? 0) + 1 // a pending policy decision may win over `submitted` (D-19)
           finalized++
         } catch (err) {
           failed.push({ sessionId: s.id, code: err instanceof AppError ? err.code : 'INTERNAL' })
@@ -305,7 +307,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
           action: 'exam.close_partial',
           entity: 'exam',
           entityId: exam.id,
-          diff: { finalized, failed: failed.length },
+          diff: { finalized, outcomes, failed: failed.length },
           ip: req.ip,
         })
         throw new AppError('CONFLICT', `${failed.length} sessions could not be finalized; retry to finish closing`, {
@@ -319,7 +321,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
         action: 'exam.close',
         entity: 'exam',
         entityId: exam.id,
-        diff: { forced: finalized },
+        diff: { forced: finalized, outcomes },
         ip: req.ip,
       })
       return ok({ status: 'closed' })

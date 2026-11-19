@@ -66,6 +66,15 @@ describe('submitExam retries (D-10)', () => {
     expect(useExam.getState().ended).toBeNull()
   })
 
+  it.each(['terminated', 'disqualified'])(
+    'ends as terminated when the submit response status is %s (D-19)',
+    async (status) => {
+      vi.spyOn(api, 'post').mockResolvedValue({ submitted: true, status, releaseAt: null })
+      await submitExam()
+      expect(useExam.getState().ended).toEqual({ kind: 'terminated', reason: status })
+    },
+  )
+
   it('does not retry a 403', async () => {
     const post = vi.spyOn(api, 'post').mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'no'))
     await expect(submitExam()).rejects.toMatchObject({ status: 403 })

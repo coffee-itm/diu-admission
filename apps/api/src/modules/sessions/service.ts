@@ -14,7 +14,7 @@ import {
 } from '@diu/domain'
 import type { SessionState, StartSessionResponse } from '@diu/schemas'
 import type { Ctx } from '../../core/context'
-import { finalizeOrQueue, finalizeSession } from '../../core/finalize'
+import { finalizeOrQueue, finalizeSession, getPendingFinal } from '../../core/finalize'
 import { K } from '../../core/keys'
 import { withSessionLock } from '../../core/sessionLock'
 import {
@@ -178,8 +178,18 @@ export async function startOrResume(
       throw new AppError('ALREADY_ATTEMPTED', 'You have already taken this exam', { status: existing.status })
     const meta = await ensureHot(ctx, existing.id)
     if (isPastGrace(meta)) {
-      await finalizeSession(ctx, existing.id, 'expired', 'deadline')
+      // A stronger pending decision may win over `expired`: report the real outcome.
+      const r = await finalizeSession(ctx, existing.id, 'expired', 'deadline')
+      if (r.status === 'terminated' || r.status === 'disqualified')
+        throw new AppError('SESSION_TERMINATED', 'This exam session has ended', { status: r.status })
       throw new AppError('SESSION_EXPIRED', 'Time is up — your answers were submitted')
+    }
+    // D-19: a policy decision is waiting to be applied (its job may be lost): apply it BEFORE the reconnect check, which
+    // would otherwise disqualify with a misleading "Offline" reason.
+    const pend = await getPendingFinal(ctx, existing.id)
+    if (pend) {
+      await finalizeOrQueue(ctx, existing.id, pend.status, pend.reason)
+      throw new AppError('SESSION_TERMINATED', 'This exam session has ended', { status: pend.status })
     }
     if (exam.securityProfile === 'LAB' && !verifySeb(ctx, req, exam.sebConfigKeyEnc))
       throw new AppError('SEB_REQUIRED', 'Open this exam in Safe Exam Browser')
@@ -194,17 +204,24 @@ export async function startOrResume(
       if (r.decision === 'disqualified') return r
       if (lm.deviceId !== input.deviceId) {
         const live = await ctx.redis.exists(K.socket(existing.id))
-        if (live)
-          await recordClientEvent(ctx, existing.id, lm, {
-            type: 'multi_device',
-            data: { previous: lm.deviceId.slice(0, 8), next: input.deviceId.slice(0, 8) },
-            source: 'server',
-          })
+        const d = live
+          ? await recordClientEvent(ctx, existing.id, lm, {
+              type: 'multi_device',
+              data: { previous: lm.deviceId.slice(0, 8), next: input.deviceId.slice(0, 8) },
+              source: 'server',
+            })
+          : undefined
         await ctx.redis.hset(K.meta(existing.id), 'deviceId', input.deviceId)
         await ctx.db.update(sessions).set({ deviceId: input.deviceId }).where(eq(sessions.id, existing.id))
+        if (d?.terminate) return { ...r, terminate: d.terminate }
       }
       return r
     })
+    // D-20: the policy engine decided to end the session on this resume: apply it (finalize must run outside the lock).
+    if ('terminate' in rc && rc.terminate) {
+      await finalizeOrQueue(ctx, existing.id, rc.terminate.status, rc.terminate.reason)
+      throw new AppError('SESSION_TERMINATED', 'This exam session has ended', { status: rc.terminate.status })
+    }
     if (rc.decision === 'disqualified') {
       await finalizeOrQueue(
         ctx,

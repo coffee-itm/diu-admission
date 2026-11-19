@@ -1,13 +1,23 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
-import { and, disconnects, eq, questionOptions, results, sessionEvents, sql } from '@diu/db'
-import { finalizeOrQueue, finalizeSession, flushDirty, markOffline, runFinalizeJob } from '../src/core/finalize'
+import { and, disconnects, eq, questionOptions, results, sessionEvents, sessions, sql } from '@diu/db'
+import {
+  expireOverdue,
+  finalizeOrQueue,
+  finalizeSession,
+  flushDirty,
+  getPendingFinal,
+  markOffline,
+  recordPendingFinal,
+  runFinalizeJob,
+} from '../src/core/finalize'
 import { K } from '../src/core/keys'
-import type { PaperEntry } from '../src/core/sessions'
+import { getAnswers, type PaperEntry } from '../src/core/sessions'
 import {
   candidate,
   createAdmin,
   http,
+  ip,
   openExam,
   sessionRow,
   setupApp,
@@ -36,8 +46,10 @@ afterAll(async () => {
 })
 
 type Msg = { t: string; [k: string]: unknown }
+// The WS endpoint is limited to 30 connections/min per IP; the late describes use their own forwarded IP (trustProxy: loopback).
+let wsIp: string | undefined
 function client(url: string) {
-  const ws = new WebSocket(`${url}/v1/ws`)
+  const ws = new WebSocket(`${url}/v1/ws`, wsIp ? { headers: { 'x-forwarded-for': wsIp } } : undefined)
   const inbox: Msg[] = []
   const waiters: Array<{ pred: (m: Msg) => boolean; resolve: (m: Msg) => void }> = []
   ws.on('message', (d) => {
@@ -617,4 +629,192 @@ describe('end-of-life (D-12…D-17)', () => {
     expect(await A.ctx.redis.zscore(K.active, s.sessionId)).toBeNull()
     expect(await A.ctx.db.select().from(disconnects).where(eq(disconnects.sessionId, s.sessionId))).toHaveLength(1)
   }, 20_000)
+})
+
+describe('pending decisions (D-19…D-21)', () => {
+  beforeEach(() => void (wsIp = ip()))
+  afterAll(() => void (wsIp = undefined))
+  const holdLock = (id: string, ms = 8000) => A.ctx.redis.set(K.lock(id), 'external-holder', 'PX', ms)
+  const submit = (c: Awaited<ReturnType<typeof candidate>>, id: string) =>
+    http(A.app, { client: 'candidate' }).post(`/v1/sessions/${id}/submit`, {}, c.token)
+  // Queues a terminate decision that hits the session lock (CONFLICT) and returns the job for cleanup.
+  const queueTerminate = async (id: string, reason = 'policy: x') => {
+    await holdLock(id)
+    try {
+      expect(await finalizeOrQueue(A.ctx, id, 'terminated', reason)).toBeUndefined()
+    } finally {
+      await A.ctx.redis.del(K.lock(id))
+    }
+  }
+  const dropJob = async (id: string) => {
+    await (await A.ctx.queues.maintenance.getJob(`fin-${id}`))?.remove().catch(() => undefined)
+  }
+
+  it('D-19: a submit cannot override a queued terminate', async () => {
+    const { c, s, w } = await live(A)
+    w.ws.close()
+    await queueTerminate(s.sessionId)
+    expect(await getPendingFinal(A.ctx, s.sessionId)).toEqual({ status: 'terminated', reason: 'policy: x' })
+    const r = await submit(c, s.sessionId)
+    expect(r.status).toBe(200)
+    expect(r.body.data.status).toBe('terminated')
+    const row = await sessionRow(A, s.sessionId)
+    expect(row.status).toBe('terminated')
+    expect(row.terminatedReason).toBe('policy: x')
+    expect(await A.ctx.redis.exists(K.pendingFinal(s.sessionId))).toBe(0)
+    await dropJob(s.sessionId)
+  }, 30_000)
+
+  it('D-19: the expiry sweep cannot override a queued terminate', async () => {
+    const { s, w } = await live(A)
+    w.ws.close()
+    await queueTerminate(s.sessionId)
+    await A.ctx.db
+      .update(sessions)
+      .set({ startedAt: new Date(Date.now() - 1_920_000), deadlineAt: new Date(Date.now() - 120_000) })
+      .where(eq(sessions.id, s.sessionId))
+    await expireOverdue(A.ctx)
+    const row = await sessionRow(A, s.sessionId)
+    expect(row.status).toBe('terminated')
+    expect(row.terminatedReason).toBe('policy: x')
+    await dropJob(s.sessionId)
+  }, 30_000)
+
+  it('D-19: the strongest queued decision wins, even when the first job runs', async () => {
+    const { s, w } = await live(A)
+    w.ws.close()
+    await queueTerminate(s.sessionId, 'policy: first')
+    const job = await A.ctx.queues.maintenance.getJob(`fin-${s.sessionId}`)
+    expect(job?.data).toMatchObject({ status: 'terminated' })
+    await holdLock(s.sessionId)
+    try {
+      expect(await finalizeOrQueue(A.ctx, s.sessionId, 'disqualified', 'Offline 999s > limit 120s')).toBeUndefined()
+      // A weaker decision afterwards must not downgrade it.
+      expect(await finalizeOrQueue(A.ctx, s.sessionId, 'terminated', 'policy: later')).toBeUndefined()
+    } finally {
+      await A.ctx.redis.del(K.lock(s.sessionId))
+    }
+    expect(await getPendingFinal(A.ctx, s.sessionId)).toEqual({
+      status: 'disqualified',
+      reason: 'Offline 999s > limit 120s',
+    })
+    await runFinalizeJob(A.ctx, job!.data as Parameters<typeof runFinalizeJob>[1])
+    const row = await sessionRow(A, s.sessionId)
+    expect(row.status).toBe('disqualified')
+    expect(row.terminatedReason).toBe('Offline 999s > limit 120s')
+    await dropJob(s.sessionId)
+  }, 30_000)
+
+  it('D-19: no acks while a decision is pending (WS nack + 4009, REST 409), answer not stored', async () => {
+    const { c, s, w, sig } = await live(A)
+    const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
+    await recordPendingFinal(A.ctx, s.sessionId, 'terminated', 'policy: x')
+    w.send(sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[0].id, timeMs: 3000 }))
+    expect(await w.closed).toBe(4009)
+    expect(w.inbox.find((m) => m.t === 'nack')).toMatchObject({ seq: 1, code: 'CONFLICT' })
+    expect(w.inbox.some((m) => m.t === 'ack')).toBe(false)
+    const r = await c.h.patch(
+      `/v1/sessions/${s.sessionId}/state`,
+      { messages: [sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[1].id, timeMs: 3000 })] },
+      c.token,
+    )
+    expect(r.status).toBe(409)
+    expect(await getAnswers(A.ctx, s.sessionId)).toEqual({})
+    await A.ctx.redis.del(K.pendingFinal(s.sessionId))
+  }, 30_000)
+
+  it('D-20: a resume from a new device that trips multi_device termination ends the session', async () => {
+    const ex = await openExam(A, admin.token, { violationPolicy: { limits: { multi_device: 0 } } })
+    const c = await candidate(A)
+    const s = await startSession(A, c, ex.examId, ex.slotId)
+    const w = client(urlA)
+    await w.open()
+    w.send({ t: 'hello', sessionId: s.sessionId, token: c.token, deviceId: 'device-aaaaaaaa', lastSeq: 0 })
+    await w.wait((m) => m.t === 'welcome')
+    const r = await c.h.post(
+      '/v1/sessions',
+      { examId: ex.examId, deviceId: 'device-bbbbbbbb', declarationAccepted: true },
+      c.token,
+    )
+    expect(r.body.error?.code).toBe('SESSION_TERMINATED')
+    expect((await sessionRow(A, s.sessionId)).status).toBe('terminated')
+    w.ws.close()
+    await dropJob(s.sessionId)
+  }, 30_000)
+
+  it('D-19: a pending decision whose job was lost is applied by the next hello', async () => {
+    const { c, s, w } = await live(A)
+    w.ws.close()
+    await recordPendingFinal(A.ctx, s.sessionId, 'terminated', 'policy: lost job')
+    const w2 = client(urlA)
+    await w2.open()
+    w2.send({ t: 'hello', sessionId: s.sessionId, token: c.token, deviceId: 'device-aaaaaaaa', lastSeq: 0 })
+    expect(await w2.closed).toBe(4410)
+    expect(w2.inbox.find((m) => m.t === 'terminated')).toMatchObject({ reason: 'policy: lost job' })
+    expect(w2.inbox.some((m) => m.t === 'welcome' || m.t === 'error')).toBe(false)
+    const row = await sessionRow(A, s.sessionId)
+    expect(row.status).toBe('terminated')
+    expect(row.terminatedReason).toBe('policy: lost job')
+    expect(await A.ctx.redis.exists(K.pendingFinal(s.sessionId))).toBe(0)
+  }, 30_000)
+
+  it('D-19: a pending decision whose job was lost is applied on resume, before the reconnect check', async () => {
+    const ex = await openExam(A, admin.token)
+    const c = await candidate(A)
+    const s = await startSession(A, c, ex.examId, ex.slotId)
+    // Offline far beyond the reconnect limit: without the pending check this would be a misleading "Offline" disqualification.
+    await A.ctx.redis.hset(K.meta(s.sessionId), {
+      offline: '1',
+      offlineAt: String(Date.now() - 3_600_000),
+      lastHb: String(Date.now() - 3_600_000),
+    })
+    await recordPendingFinal(A.ctx, s.sessionId, 'terminated', 'policy: lost job')
+    const r = await c.h.post(
+      '/v1/sessions',
+      { examId: ex.examId, deviceId: 'device-aaaaaaaa', declarationAccepted: true },
+      c.token,
+    )
+    expect(r.body.error?.code).toBe('SESSION_TERMINATED')
+    const row = await sessionRow(A, s.sessionId)
+    expect(row.status).toBe('terminated')
+    expect(row.terminatedReason).toBe('policy: lost job')
+  }, 30_000)
+
+  const pastGrace = async (id: string) => {
+    const at = Date.now() - 120_000
+    await A.ctx.db
+      .update(sessions)
+      .set({ startedAt: new Date(at - 1_800_000), deadlineAt: new Date(at) })
+      .where(eq(sessions.id, id))
+    await A.ctx.redis.hset(K.meta(id), 'deadline', String(at))
+  }
+
+  it('D-21: a past-grace hello while finalize is busy is closed 4009, not left to time out', async () => {
+    const { c, s, w } = await live(A)
+    w.ws.close()
+    await pastGrace(s.sessionId)
+    await A.ctx.redis.set(K.finLock(s.sessionId), 'external-holder', 'PX', 9000)
+    try {
+      const w2 = client(urlA)
+      await w2.open()
+      w2.send({ t: 'hello', sessionId: s.sessionId, token: c.token, deviceId: 'device-aaaaaaaa', lastSeq: 0 })
+      expect(await w2.closed).toBe(4009)
+      expect(w2.inbox.some((m) => m.t === 'welcome')).toBe(false)
+    } finally {
+      await A.ctx.redis.del(K.finLock(s.sessionId))
+    }
+  }, 30_000)
+
+  it('D-21: a past-grace hello gets {t:submitted, reason:expired} and then 4410', async () => {
+    const { c, s, w } = await live(A)
+    w.ws.close()
+    await pastGrace(s.sessionId)
+    const w2 = client(urlA)
+    await w2.open()
+    w2.send({ t: 'hello', sessionId: s.sessionId, token: c.token, deviceId: 'device-aaaaaaaa', lastSeq: 0 })
+    expect(await w2.closed).toBe(4410)
+    expect(w2.inbox.find((m) => m.t === 'submitted')).toMatchObject({ reason: 'expired' })
+    expect(w2.inbox.some((m) => m.t === 'error')).toBe(false)
+    expect((await sessionRow(A, s.sessionId)).status).toBe('expired')
+  }, 30_000)
 })
