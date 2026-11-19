@@ -33,3 +33,22 @@ analytics endpoint 40× through the real routes + auth as an admin and as a depa
 
 All 14 endpoint/role combinations: p95 2.2–7.1 ms (target < 1 s). The worker refreshes every minute only when the
 change counter moved, so idle periods cost nothing; during a live exam the refresh is ~0.5 s/min of one DB connection.
+
+## Recompute at 30k results (D-28) — 2026-11-19
+
+`pnpm --filter @diu/api cli recompute-bench --n 30000 [--page 1000] [--q 60]` (dev database): seeds 30,000 finished
+candidates with 60 answers each and a real 60-question paper per session, then runs `recomputeExam` in one transaction
+while sampling RSS / heap every 100 ms. The api container limit is 768 MB. The first row runs the bundled `dist/cli.js` inside the production api image
+under that limit; the other rows ran through `tsx` on the host, whose baseline is part of their RSS figure.
+
+| Run (30,000 results × 60 answers = 1.8M answer rows)                                               |  Recompute |  Peak heap |   Peak RSS | Result                 |
+| :------------------------------------------------------------------------------------------------- | ---------: | ---------: | ---------: | :--------------------- |
+| **Production api image, `docker compose run api` (768 MB / 1.5 CPU, V8 heap limit 432 MB), paged** | **50.7 s** | **147 MB** | **298 MB** | **done, 30k changed**  |
+| Paged (1,000/page), default heap (16 GB host: lazy GC)                                             |     46.8 s |     371 MB |     725 MB | done, 30k changed      |
+| Paged (1,000/page), `--max-old-space-size=256`                                                     |     53.8 s |     158 MB |     494 MB | done, 30k changed      |
+| Unpaged (`--page 100000`, the old behaviour), `--max-old-space-size=256`                           |          — |          — |          — | **heap out of memory** |
+
+The authoritative figure is the first row: the bundled `dist/cli.js` in the production api image under the service's own limits (baseline RSS 210 MB before the recompute; `NODE_ENV=test` only to pass the dev-only guard). The other rows ran through `tsx` on the host, whose ~300 MB baseline inflates RSS. The default-heap peak there is uncollected garbage on a host with plenty of memory. Capped at 256 MB (Node sizes its heap
+from the cgroup limit in the container, so it collects earlier there), the paged run's working set is ~158 MB and it
+completes, while loading everything at once (the pre-D-28 behaviour) runs out of memory. Seeding took 74–84 s per run.
+The bench leaves its synthetic exams in the dev database.

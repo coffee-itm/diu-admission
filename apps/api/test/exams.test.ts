@@ -8,11 +8,15 @@ import {
   notifications,
   registrations,
   results,
+  sessionAnswers,
   sessions,
   sql,
   users,
 } from '@diu/db'
+import { answerKey, type PaperEntry } from '../src/core/sessions'
 import { executeRelease } from '../src/core/release'
+import { recomputeExam } from '../src/core/recompute'
+import { getExam } from '../src/modules/exams/service'
 import { verifyAuditChain } from '../src/core/audit'
 import {
   candidate,
@@ -516,5 +520,60 @@ describe('single-run staff writes (D-27)', () => {
     // Nothing is left locked: the next run succeeds.
     const ok = await h.post(`/v1/exams/${ex.examId}/recompute`, { reason: 'retry' }, admin.token)
     expect(ok.body.data).toEqual({ total: 3, changed: 3 })
+  })
+
+  it('recompute pages through results', async () => {
+    const ex = await submittedExam(5)
+    const rs = await env.ctx.db
+      .select({ r: results, paper: sessions.paper })
+      .from(results)
+      .innerJoin(sessions, eq(sessions.id, results.sessionId))
+      .where(eq(results.examId, ex.examId))
+    const key = await answerKey(env.ctx, [...new Set(rs.flatMap((x) => (x.paper as PaperEntry[]).map((q) => q.qid)))])
+    // Real answers that differ per candidate: the k-th candidate gets k+1 right, then one wrong, the rest blank.
+    for (const [k, { r, paper }] of rs.entries()) {
+      const rowsToInsert = (paper as PaperEntry[]).slice(0, k + 2).map((q, j) => ({
+        sessionId: r.sessionId,
+        questionId: q.qid,
+        optionId: j <= k ? key.get(q.qid)! : q.optionOrder.find((o) => o !== key.get(q.qid))!,
+      }))
+      await env.ctx.db.insert(sessionAnswers).values(rowsToInsert)
+    }
+    const exam = await getExam(env.ctx.db, ex.examId)
+    const run = async (pageSize: number) => {
+      // Stale stored scores, as after an answer-key fix: every result changes.
+      await env.ctx.db
+        .update(results)
+        .set({ percentage: 77, totalScore: 4, eligibility: 'ELIGIBLE', history: [] })
+        .where(eq(results.examId, ex.examId))
+      const out = await env.ctx.db.transaction((tx) =>
+        recomputeExam(env.ctx, tx, exam, { actorId: admin.id, reason: 'paged', pageSize }),
+      )
+      const rows = await env.ctx.db.select().from(results).where(eq(results.examId, ex.examId))
+      return {
+        out,
+        rows: rows
+          .sort((x, y) => x.candidateId.localeCompare(y.candidateId))
+          .map((r) => ({
+            candidateId: r.candidateId,
+            history: r.history.length,
+            percentage: r.percentage,
+            totalScore: r.totalScore,
+            eligibility: r.eligibility,
+            sectionScores: r.sectionScores,
+            failedSections: r.failedSections,
+            thresholdsUsed: r.thresholdsUsed,
+          })),
+      }
+    }
+    const paged = await run(2)
+    expect(paged.out).toEqual({ total: 5, changed: 5 })
+    for (const r of paged.rows) expect(r.history).toBe(1)
+    // Scores come from real answers: non-zero and distinct, so losing any page's answers or key entries changes a row.
+    for (const r of paged.rows) expect(Number(r.percentage)).toBeGreaterThan(0)
+    expect(new Set(paged.rows.map((r) => Number(r.percentage))).size).toBe(5)
+    const whole = await run(1000)
+    expect(whole.out).toEqual(paged.out)
+    expect(paged.rows).toEqual(whole.rows)
   })
 })

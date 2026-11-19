@@ -12,10 +12,8 @@ import {
   results,
   sessions,
   isNull,
-  candidateProfiles,
-  programs,
 } from '@diu/db'
-import { calculateScore, resolveThresholds, STRUCTURAL_EXAM_FIELDS, type Thresholds } from '@diu/domain'
+import { STRUCTURAL_EXAM_FIELDS } from '@diu/domain'
 import { examBody, examPatch, patchOf, releaseBody, slotBody } from '@diu/schemas'
 import { writeAudit } from '../../core/audit'
 import { finalizeSession } from '../../core/finalize'
@@ -26,7 +24,7 @@ import {
   unscheduleRelease,
   validateReleaseAt,
 } from '../../core/release'
-import { answerKey, type PaperEntry } from '../../core/sessions'
+import { recomputeExam } from '../../core/recompute'
 import { encrypt } from '../../lib/crypto'
 import { AppError } from '../../lib/errors'
 import { ok } from '../../lib/http'
@@ -419,84 +417,16 @@ const routes: FastifyPluginAsyncZod = async (app) => {
           sql`select pg_try_advisory_xact_lock(7461003, hashtext(${exam.id})) as ok`,
         )
         if (!lock?.ok) throw new AppError('CONFLICT', 'A recompute for this exam is already running')
-        const rows = await tx
-          .select({ r: results, paper: sessions.paper, programCode: programs.code })
-          .from(results)
-          .innerJoin(sessions, eq(sessions.id, results.sessionId))
-          .innerJoin(candidateProfiles, eq(candidateProfiles.userId, results.candidateId))
-          .innerJoin(programs, eq(programs.id, candidateProfiles.programId))
-          .where(eq(results.examId, exam.id))
-        const key = await answerKey(ctx, [...new Set(rows.flatMap((x) => (x.paper as PaperEntry[]).map((q) => q.qid)))])
-        // One read for every session's answers (grouped in memory) instead of one query per result.
-        const answerRows = await tx.execute<{ session_id: string; question_id: string; option_id: string | null }>(
-          sql`select session_id, question_id, option_id from app.session_answers
-              where session_id in (select session_id from app.results where exam_id = ${exam.id})`,
-        )
-        const bySession = new Map<string, Record<string, string | null>>()
-        for (const a of answerRows) {
-          const m = bySession.get(a.session_id) ?? {}
-          m[a.question_id] = a.option_id
-          bySession.set(a.session_id, m)
-        }
-        let changed = 0
-        for (const { r, paper, programCode } of rows) {
-          const p = paper as PaperEntry[]
-          const t = resolveThresholds(
-            exam.thresholds as Partial<Thresholds>,
-            (exam.programOverrides as Record<string, Partial<Thresholds>>)[programCode],
-            (exam.programOverrides as Record<string, Partial<Thresholds>>)[r.programId],
-          )
-          const s = calculateScore({
-            answers: bySession.get(r.sessionId) ?? {},
-            questions: p.map((x) => ({
-              id: x.qid,
-              section: x.section,
-              correctOptionId: key.get(x.qid) ?? '',
-              optionIds: x.optionOrder,
-            })),
-            thresholds: t,
-            timeTakenSec: r.timeTakenSec,
-          })
-          if (
-            s.percentage !== Number(r.percentage) ||
-            s.eligibility !== r.eligibility ||
-            s.totalScore !== Number(r.totalScore)
-          ) {
-            await tx
-              .update(results)
-              .set({
-                sectionScores: s.sectionScores,
-                totalScore: s.totalScore,
-                percentage: s.percentage,
-                eligibility: s.eligibility,
-                failedSections: s.failedSections,
-                thresholdsUsed: t as unknown as Record<string, number>,
-                history: [
-                  ...r.history,
-                  {
-                    at: new Date().toISOString(),
-                    by: req.actor!.id,
-                    reason: req.body.reason,
-                    percentage: r.percentage,
-                    eligibility: r.eligibility,
-                    totalScore: r.totalScore,
-                    sectionScores: r.sectionScores,
-                  },
-                ],
-              })
-              .where(eq(results.id, r.id))
-            changed++
-          }
-        }
+        const run = await recomputeExam(ctx, tx, exam, { actorId: req.actor!.id, reason: req.body.reason })
         await writeAudit(tx, {
           actorId: req.actor!.id,
           action: 'results.recompute',
           entity: 'exam',
           entityId: exam.id,
-          diff: { reason: req.body.reason, total: rows.length, changed },
+          diff: { reason: req.body.reason, ...run },
           ip: req.ip,
         })
-        return { total: rows.length, changed }
+        return run
       })
       return ok({ total, changed })
     },

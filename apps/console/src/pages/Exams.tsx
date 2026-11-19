@@ -1134,7 +1134,7 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
   }
   const qc = useQueryClient()
   const mut = useMutation({
-    mutationFn: (f: () => Promise<unknown>) => f(),
+    mutationFn: ({ run }: { action: string; run: () => Promise<unknown> }) => run(),
     onSuccess: (r) => {
       keys.current.clear()
       toast.success(
@@ -1150,6 +1150,7 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
       toast.error(errMsg(e))
     },
   })
+  const busy = (action: string) => mut.isPending && mut.variables.action === action
   const withheld = rel.data?.counts.find((c) => c.status === 'withheld')?.n ?? 0
   const released = rel.data?.counts.find((c) => c.status === 'released')?.n ?? 0
   return (
@@ -1193,15 +1194,18 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
               <div className="flex flex-wrap gap-2">
                 <Button
                   onClick={() =>
-                    mut.mutate(() =>
-                      api.put(
-                        `/exams/${exam.id}/release`,
-                        { releaseAt: fromLocalInput(at) },
-                        { idempotencyKey: keyFor('schedule', at) },
-                      ),
-                    )
+                    mut.mutate({
+                      action: 'schedule',
+                      run: () =>
+                        api.put(
+                          `/exams/${exam.id}/release`,
+                          { releaseAt: fromLocalInput(at) },
+                          { idempotencyKey: keyFor('schedule', at) },
+                        ),
+                    })
                   }
-                  disabled={!at}
+                  disabled={!at || mut.isPending}
+                  loading={busy('schedule')}
                   id="release-save"
                   data-testid="release-save"
                 >
@@ -1211,14 +1215,20 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
                   <Button
                     variant="secondary"
                     onClick={() =>
-                      mut.mutate(() =>
-                        api.post(
-                          `/exams/${exam.id}/release/execute`,
-                          {},
-                          { idempotencyKey: keyFor('execute'), timeoutMs: 120_000 },
-                        ),
-                      )
+                      mut.mutate({
+                        action: 'execute',
+                        // No timeout: the release can queue behind a long recompute (D-27 lock order, D-28) and is
+                        // idempotent, so wait for it instead of showing a false connection error.
+                        run: () =>
+                          api.post(
+                            `/exams/${exam.id}/release/execute`,
+                            {},
+                            { idempotencyKey: keyFor('execute'), timeoutMs: 0 },
+                          ),
+                      })
                     }
+                    disabled={mut.isPending}
+                    loading={busy('execute')}
                     id="release-now"
                     data-testid="release-now"
                   >
@@ -1270,11 +1280,15 @@ function ReleaseCenter({ exam, onChange }: { exam: ExamRow; onChange: () => void
               />
               <Button
                 variant="secondary"
-                disabled={reason.trim().length < 3}
+                disabled={reason.trim().length < 3 || mut.isPending}
+                loading={busy('recompute')}
                 onClick={() =>
                   // No client timeout: recompute walks every result (30k at plan scale) and isn't idempotent; aborting early would
                   // invite a second, concurrent run (D-27).
-                  mut.mutate(() => api.post(`/exams/${exam.id}/recompute`, { reason }, { timeoutMs: 0 }))
+                  mut.mutate({
+                    action: 'recompute',
+                    run: () => api.post(`/exams/${exam.id}/recompute`, { reason }, { timeoutMs: 0 }),
+                  })
                 }
                 id="recompute"
               >

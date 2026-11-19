@@ -267,6 +267,97 @@ try {
       console.log(`exam ${exam!.id}; worst p95 ${Math.max(...rows.map((x) => x.p95))} ms`)
       break
     }
+    case 'recompute-bench': {
+      // Dev only (D-28): seed N finished candidates with a realistic paper and answers, then run the paged recompute in one
+      // transaction while sampling RSS / heap every 100 ms. Peak should depend on --page, not on --n.
+      if (config.isProd) throw new Error('Refusing in production')
+      const n = Number(flags.n ?? 30000)
+      const pageSize = Number(flags.page ?? 1000)
+      const qCount = Number(flags.q ?? 60)
+      const { seedSyntheticResults } = await import('@diu/db/seed')
+      const { examSlots, exams, inArray, programs, questionOptions, questions, sessions } = await import('@diu/db')
+      const { recomputeExam } = await import('../core/recompute')
+      const [creator] = await ctx.db.select().from(users).where(eq(users.role, 'admin')).limit(1)
+      if (!creator) throw new Error('Create an admin first')
+      const progs = await ctx.db.select({ id: programs.id }).from(programs)
+      const qs = await ctx.db
+        .select({ id: questions.id })
+        .from(questions)
+        .where(eq(questions.status, 'approved'))
+        .limit(qCount)
+      if (qs.length === 0) throw new Error('No approved questions; run seed first')
+      const now = Date.now()
+      const [exam] = await ctx.db
+        .insert(exams)
+        .values({
+          title: `Recompute bench ${new Date().toISOString()}`,
+          status: 'closed',
+          regStartAt: new Date(now - 86400_000),
+          regEndAt: new Date(now - 7200_000),
+          durationMin: 60,
+          sections: [{ sectionCode: 'MATH', count: qs.length, difficultyMix: { easy: 0, medium: qs.length, hard: 0 } }],
+          createdBy: creator.id,
+        })
+        .returning()
+      const [slot] = await ctx.db
+        .insert(examSlots)
+        .values({
+          examId: exam!.id,
+          startAt: new Date(now - 4 * 3600_000),
+          endAt: new Date(now - 3600_000),
+          capacity: n + 10,
+        })
+        .returning()
+      let t = performance.now()
+      await seedSyntheticResults(ctx.db, {
+        examId: exam!.id,
+        slotId: slot!.id,
+        n,
+        programIds: progs.map((p) => p.id),
+        questionIds: qs.map((q) => q.id),
+      })
+      // The synthetic sessions have an empty paper; give them a real one (same size as a live exam's) so the bench loads
+      // what a production recompute loads.
+      const opts = await ctx.db
+        .select({ qid: questionOptions.questionId, id: questionOptions.id })
+        .from(questionOptions)
+        .where(
+          inArray(
+            questionOptions.questionId,
+            qs.map((q) => q.id),
+          ),
+        )
+      const paper = qs.map((q) => ({
+        qid: q.id,
+        version: 1,
+        section: 'MATH',
+        optionOrder: opts.filter((o) => o.qid === q.id).map((o) => o.id),
+      }))
+      await ctx.db.update(sessions).set({ paper }).where(eq(sessions.examId, exam!.id))
+      console.log(`seeded ${n} results + ${n * qs.length} answers in ${Math.round(performance.now() - t)} ms`)
+      const mb = (b: number) => Math.round(b / 1048576)
+      const base = process.memoryUsage()
+      let peakRss = base.rss
+      let peakHeap = base.heapUsed
+      const sample = setInterval(() => {
+        const m = process.memoryUsage()
+        peakRss = Math.max(peakRss, m.rss)
+        peakHeap = Math.max(peakHeap, m.heapUsed)
+      }, 100)
+      t = performance.now()
+      const run = await ctx.db
+        .transaction((tx) =>
+          recomputeExam(ctx, tx, exam!, { actorId: creator.id, reason: 'recompute-bench', pageSize }),
+        )
+        .finally(() => clearInterval(sample))
+      const ms = Math.round(performance.now() - t)
+      console.log(
+        `recompute n=${n} page=${pageSize} q=${qs.length}: ${ms} ms, total ${run.total}, changed ${run.changed}; ` +
+          `peak RSS ${mb(peakRss)} MB, peak heap ${mb(peakHeap)} MB (before: RSS ${mb(base.rss)} MB, heap ${mb(base.heapUsed)} MB)`,
+      )
+      console.log(`exam ${exam!.id}`)
+      break
+    }
     case 'analytics-refresh': {
       // Forced refresh of the §8.5 views (after a failover to the replica, or to check timing).
       const { refreshAnalytics } = await import('../core/analytics')
@@ -296,7 +387,7 @@ try {
     }
     default:
       console.log(
-        'Commands: create-admin [--email --name --password] · migrate · audit-verify · analytics-refresh · load-prepare [--n] · seed [--org-only] · openapi [--out docs/api/openapi.json]',
+        'Commands: create-admin [--email --name --password] · migrate · audit-verify · analytics-refresh · recompute-bench [--n --page --q] · load-prepare [--n] · seed [--org-only] · openapi [--out docs/api/openapi.json]',
       )
       process.exitCode = cmd ? 1 : 0
   }

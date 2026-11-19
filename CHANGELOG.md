@@ -56,6 +56,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-28: recomputing a 30,000-result exam works inside the API container's memory limit (it now pages through results;
+  peak 298 MB of 768 MB), with the same single-run and all-or-nothing guarantees. The release center shows progress on
+  its buttons, and "Release now" waits for a running recompute instead of timing out.
 - D-27: a results release can't be applied twice (a concurrent duplicate or the overdue sweep now waits and becomes
   a no-op), and a recompute runs at most once per exam at a time (a second request gets 409). Each recompute is atomic,
   and a release waits for an in-flight recompute, so it publishes the recomputed scores.
@@ -104,4 +107,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) and D-28 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place) is open.
