@@ -56,6 +56,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- D-23: the candidate app runs only one submit at a time (the button and the time-up auto-submit share it), and while
+  it runs, its result decides how the exam ends: a racing "session ended" from the REST fallback can't show
+  "terminated" for a submitted exam.
 - D-25: image-mode questions (`render_mode = image`) are rendered in a worker-thread pool with byte-bounded layout
   caches, so a burst of image fetches no longer stalls the API for everyone (event-loop max ~17 ms during 30 concurrent
   renders). New settings `RENDER_WORKERS` (defaults to the container's CPU quota − 1) and `RENDER_QUEUE_MAX`. Load
@@ -88,4 +91,4 @@ All notable changes to this project are documented here. The format follows
 
 ### Known issues
 
-See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place), D-23 and D-24 are open.
+See "Known defects / follow-ups" in [`docs/STATUS.md`](docs/STATUS.md): D-11 (diagnostics in place), D-24 and D-26 are open.

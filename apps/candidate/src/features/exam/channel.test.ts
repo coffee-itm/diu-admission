@@ -127,6 +127,60 @@ describe('REST fallback status (D-15)', () => {
     expect(server).toEqual([{ t: 'terminated', reason: 'This exam session has ended' }])
   })
 
+  // A PATCH already in flight when a submit pauses the channel (D-23).
+  const racedPause = (fetchStatus: () => Promise<string>) => {
+    const holder: { ch?: ExamChannel } = {}
+    const made = make(async () => {
+      holder.ch!.pause()
+      throw new ApiError(410, 'SESSION_TERMINATED', 'This exam session has ended')
+    }, fetchStatus)
+    holder.ch = made.ch
+    return made
+  }
+
+  it('410 while paused is deferred (D-23)', async () => {
+    const { ch, server } = racedPause(async () => 'submitted')
+    open.push(ch)
+    await seed(ch)
+    inner(ch).restTimer = setInterval(() => undefined, 60_000)
+    await inner(ch).restSend([])
+    expect(server).toEqual([])
+    expect(inner(ch).hbTimer).toBeNull()
+    expect(inner(ch).restTimer).toBeNull()
+    expect(inner(ch).closed).toBe(false)
+  })
+
+  it('resume after a deferred 410 resolves the outcome (D-23)', async () => {
+    const { ch, server } = racedPause(async () => 'submitted')
+    open.push(ch)
+    await seed(ch)
+    await inner(ch).restSend([])
+    // Held back while paused: nothing reported, channel still open (old code resolved it here already).
+    await new Promise((r) => setTimeout(r, 20))
+    expect(server).toEqual([])
+    expect(inner(ch).closed).toBe(false)
+    ch.resume()
+    await vi.waitFor(() => expect(server).toEqual([{ t: 'submitted', reason: 'submitted' }]))
+    expect(inner(ch).closed).toBe(true)
+    expect(inner(ch).hbTimer).toBeNull()
+  })
+
+  it('resume after a deferred 410 falls back to terminated when the lookup fails (D-23)', async () => {
+    const { ch, server } = racedPause(async () => {
+      throw new ApiError(0, 'NETWORK', 'Network error')
+    })
+    open.push(ch)
+    await seed(ch)
+    await inner(ch).restSend([])
+    // Held back while paused: nothing reported, channel still open (old code resolved it here already).
+    await new Promise((r) => setTimeout(r, 20))
+    expect(server).toEqual([])
+    expect(inner(ch).closed).toBe(false)
+    ch.resume()
+    await vi.waitFor(() => expect(server).toEqual([{ t: 'terminated', reason: 'This exam session has ended' }]))
+    expect(inner(ch).closed).toBe(true)
+  })
+
   it('pause() silences REST sends and timers; resume() restores them', async () => {
     const flush = vi.fn(async () => ({ acks: [1], messages: [] as ServerMessage[] }))
     const { ch } = make(flush)

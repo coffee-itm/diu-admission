@@ -12,6 +12,8 @@ let channel: ExamChannel | null = null
 const qCache = new Map<string, CandidateQuestion>()
 
 export const getChannel = () => channel
+/** Test seam: lets unit tests drive submitExam against a stub channel. */
+export const setChannel = (c: ExamChannel | null) => (channel = c)
 
 let webcamGrantedFlag = false
 export const setWebcamGranted = (v: boolean) => (webcamGrantedFlag = v)
@@ -76,7 +78,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const retryable = (e: unknown) =>
   e instanceof ApiError && (e.code === 'NETWORK' || [408, 409, 429].includes(e.status) || e.status >= 500)
 
-export async function submitExam() {
+async function doSubmit(): Promise<SubmitResult | null> {
   const s = useExam.getState().session
   if (!s) return null
   const idempotencyKey = submitKeys.get(s.sessionId) ?? crypto.randomUUID()
@@ -87,11 +89,9 @@ export async function submitExam() {
     // Re-drain on every attempt: the server ignores body changes for a key it has seen, but a first try may not have landed.
     const messages = (await channel?.drain()) ?? []
     try {
-      const r = await api.post<{ submitted: boolean; status?: string; releaseAt: string | null }>(
-        `/sessions/${s.sessionId}/submit`,
-        messages.length ? { messages } : {},
-        { idempotencyKey },
-      )
+      const r = await api.post<SubmitResult>(`/sessions/${s.sessionId}/submit`, messages.length ? { messages } : {}, {
+        idempotencyKey,
+      })
       await channel?.clear()
       channel?.stop()
       channel = null
@@ -107,6 +107,13 @@ export async function submitExam() {
       await sleep(RETRY_MS[attempt]!)
     }
   }
+}
+
+type SubmitResult = { submitted: boolean; status?: string; releaseAt: string | null }
+// Single flight: the manual button and the time-up auto-submit share one POST sequence, one key and one pause/resume.
+let inflight: Promise<SubmitResult | null> | null = null
+export function submitExam(): Promise<SubmitResult | null> {
+  return (inflight ??= doSubmit().finally(() => (inflight = null)))
 }
 
 /**

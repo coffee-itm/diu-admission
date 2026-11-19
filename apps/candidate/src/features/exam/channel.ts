@@ -62,6 +62,7 @@ export class ExamChannel {
   private closed = false
   private paused = false
   private pausedRest = false
+  private deferred410: ApiError | null = null // a REST 410 that raced a submit: the submit's own result decides first
   private readonly qKey: string
   private readonly seqKey: string
   private readonly logKey: string
@@ -122,6 +123,12 @@ export class ExamChannel {
   resume() {
     if (!this.paused || this.closed) return
     this.paused = false
+    if (this.deferred410) {
+      // The submit failed after a 410 raced it: the session did end, so resolve the true outcome now.
+      const err = this.deferred410
+      this.deferred410 = null
+      return void this.resolveEnded(err)
+    }
     this.hbTimer = setInterval(() => this.heartbeat(), HEARTBEAT_MS)
     // enterFallback() may already have started a timer while paused; never stack a second one.
     if (this.pausedRest && this.status !== 'online' && !this.restTimer)
@@ -288,7 +295,7 @@ export class ExamChannel {
   }
 
   private scheduleReconnect() {
-    if (this.closed) return
+    if (this.closed || this.deferred410) return
     const delay = Math.min(10_000, 1000 * 2 ** Math.min(this.failures, 4)) * (0.8 + Math.random() * 0.4)
     this.reconnectTimer = setTimeout(() => this.connect(), delay)
   }
@@ -317,20 +324,32 @@ export class ExamChannel {
       else this.emitStatus()
     } catch (err) {
       if (err instanceof ApiError && err.status === 410) {
-        // The server already ended the session: stop talking, then surface the true outcome like a WS frame.
-        this.stop()
-        let status: string | null = err.code === 'SESSION_EXPIRED' ? 'expired' : null
-        // SESSION_TERMINATED is sent for every non-active status, so ask what actually happened.
-        if (!status) status = (await this.o.fetchStatus?.().catch(() => null)) ?? null
-        this.o.onServer(
-          status === 'expired' || status === 'submitted'
-            ? { t: 'submitted', reason: status }
-            : { t: 'terminated', reason: err.message },
-        )
+        if (this.paused) {
+          // A submit is in flight: do not announce an ambiguous "ended". Go quiet; submit success ends the exam,
+          // and resume() (submit failed) resolves this.
+          this.deferred410 = err
+          for (const t of [this.hbTimer, this.restTimer]) if (t) clearInterval(t)
+          this.hbTimer = this.restTimer = null
+          if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+          this.reconnectTimer = null
+        } else await this.resolveEnded(err)
       } else if (err instanceof ApiError && err.status === 409) {
         // Finalizing/busy: the server is reachable, keep the batch pending and retry on the next tick.
         if (this.status === 'offline') this.setStatus('fallback')
       } else this.setStatus('offline')
     }
+  }
+
+  /** The server already ended the session: stop talking, then surface the true outcome like a WS frame. */
+  private async resolveEnded(err: ApiError) {
+    this.stop()
+    let status: string | null = err.code === 'SESSION_EXPIRED' ? 'expired' : null
+    // SESSION_TERMINATED is sent for every non-active status, so ask what actually happened.
+    if (!status) status = (await this.o.fetchStatus?.().catch(() => null)) ?? null
+    this.o.onServer(
+      status === 'expired' || status === 'submitted'
+        ? { t: 'submitted', reason: status }
+        : { t: 'terminated', reason: err.message },
+    )
   }
 }
