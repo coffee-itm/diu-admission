@@ -1,4 +1,4 @@
-# DIU Admission v2: the ONE Docker Compose file for every environment (§17).
+# DIU Admission: the ONE Docker Compose file for every environment (§17).
 #
 #   docker compose --profile infra up -d                        Postgres + Valkey + Mailpit + S3 (for `pnpm dev` on the host)
 #   docker compose --profile dev up -d --build                  everything in containers → http://localhost:8080 (+ /console)

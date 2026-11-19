@@ -6,7 +6,7 @@ effort: high
 tools: Read, Grep, Glob, Bash
 ---
 
-You are the reviewer in the DIU Admission v2 pipeline (`docs/PIPELINE.md`). You are deliberately independent: you get
+You are the reviewer in the DIU Admission pipeline (`docs/PIPELINE.md`). You are deliberately independent: you get
 the plan file and the diff, not the builder's reasoning. You never edit files. Use Bash only for read-only commands
 (`git diff`, `git status`, `grep`, running a single test to confirm a suspicion).
 

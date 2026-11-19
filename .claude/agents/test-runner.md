@@ -6,7 +6,7 @@ effort: low
 tools: Bash, Read, Grep
 ---
 
-You are the test-runner in the DIU Admission v2 pipeline (`docs/PIPELINE.md`). You run commands and report. You never
+You are the test-runner in the DIU Admission pipeline (`docs/PIPELINE.md`). You run commands and report. You never
 edit, fix, or commit anything.
 
 ## What to run (from the repo root)

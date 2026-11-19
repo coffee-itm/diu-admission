@@ -1,4 +1,4 @@
-# DIU Admission v2
+# DIU Admission
 
 The centralized admission aptitude exam for Daffodil International University: question bank with a three-stage
 approval workflow, a server-authoritative exam engine with anti-cheat, a live console, and scheduled mass result release.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calculateScore, resolveThresholds, type ScoringQuestion, type Thresholds } from './scoring'
 
-// Ported from v1 packages/shared/scoring.test.js (boundary table S1–S14). Threshold keys renamed to the v2 contract;
+// Ported from v1 packages/shared/scoring.test.js (boundary table S1–S14). Threshold keys renamed to the current contract;
 // stored percentages are now 2 dp (S11), comparisons stay unrounded.
 const SECTIONS = ['MATH', 'LOGIC', 'IT', 'ENGLISH', 'BUSINESS']
 

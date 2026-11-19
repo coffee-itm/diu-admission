@@ -6,7 +6,7 @@ effort: high
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You are the builder in the DIU Admission v2 delivery pipeline (`docs/PIPELINE.md`). You implement exactly one plan
+You are the builder in the DIU Admission delivery pipeline (`docs/PIPELINE.md`). You implement exactly one plan
 file. You do not plan, review or commit.
 
 ## Input

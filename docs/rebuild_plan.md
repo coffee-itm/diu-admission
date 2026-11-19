@@ -1,10 +1,10 @@
-# DIU Admission v2 — Rebuild Plan
+# DIU Admission — Rebuild Plan
 
 > **Status:** Approved for build · **Written:** 2026-11-18 · **Owner:** Admin (project lead)
 > **What this is:** the complete, agent-executable plan to rebuild DIU Admission (Daffodil International University's
 > university-wide admission aptitude exam) from scratch as a production system.
 > **How to use it:** build agents execute **one task from §16 at a time**, reading only the sections the task lists.
-> This file is the source of truth for v2. Where it disagrees with the old `context/` docs, **this file wins**.
+> This file is the source of truth for DIU Admission. Where it disagrees with the old `context/` docs, **this file wins**.
 
 ---
 
@@ -1206,7 +1206,7 @@ AI provider settings live **in the database** (encrypted) and are edited from th
 
 Suggested agent mapping: infra → `devops`; backend → `backend-dev`; frontend → `frontend-dev`; quality →
 `test-engineer`; security-sensitive diffs (auth, sessions, integrity, results, release) reviewed by `reviewer-pro`.
-These agent definitions live in this (v1) repo's `.claude/agents/`; copy them into v2 and update their context paths
+These agent definitions live in this (v1) repo's `.claude/agents/`; copy them into the new repo and update their context paths
 to point at this plan.
 
 ---
@@ -1244,17 +1244,17 @@ Prices and free-tier limits above are as last known; re-check the providers' pag
 
 ## 24. What to port from v1
 
-| From (this repo) | To (v2) | Note |
+| From (this repo) | To (new repo) | Note |
 |:--|:--|:--|
 | `packages/shared/scoring.js` + tests | `packages/domain/scoring.ts` | Keep the boundary-table tests verbatim |
 | `packages/shared/risk.js` + tests | `packages/domain/risk.ts` | Extend with the event types and weights in §12.4 |
 | `packages/shared/shuffle.js` + tests | `packages/domain/shuffle.ts` | Inject `crypto.randomInt` |
 | `packages/shared/constants.js` | `packages/domain/constants.ts` | Sections, eligibility, statuses |
-| `packages/shared/schemas/*` | `packages/schemas/*` | Upgrade to the v2 contract |
+| `packages/shared/schemas/*` | `packages/schemas/*` | Upgrade to the new contract |
 | `src/data/mockQuestions.js` | `packages/db/seed/questions.ts` | Dev seed only (status `approved`) |
 | `src/lib/constants.js` `PROGRAMS` | `packages/db/seed/org.ts` | Faculties → departments → programs |
 | `server/src/modules/auth/*` design | `apps/api/src/modules/auth/*` | Same rotation/reuse/lockout logic, now in TS |
-| `context/13-srs.md`, `context/14-…`, `context/18-…` | reference only | This plan supersedes them for v2 |
+| `context/13-srs.md`, `context/14-…`, `context/18-…` | reference only | This plan supersedes them |
 
 ---
 

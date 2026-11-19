@@ -1,4 +1,4 @@
-# Agent rules (DIU Admission v2)
+# Agent rules (DIU Admission)
 
 The source of truth is [`docs/rebuild_plan.md`](docs/rebuild_plan.md). Task status lives in [`docs/STATUS.md`](docs/STATUS.md).
 
