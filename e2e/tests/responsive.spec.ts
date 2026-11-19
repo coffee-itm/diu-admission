@@ -7,6 +7,7 @@ import {
   createAdminCli,
   openSlotNow,
   publishExam,
+  registerAndStart,
   signUpCandidate,
   sql,
   staffApi,
@@ -150,6 +151,77 @@ test('console home fits at 360 / 390 / 430 / 768', async ({ page }) => {
   createAdminCli(admin)
   await consoleLogin(page, admin)
   await fitsAtEveryWidth(page, 'console /', () => page.goto(`${CONSOLE}/`).then(() => undefined))
+})
+
+// R-069: every console page at the phone/tablet widths. Runs on the desktop project and resizes the window: the old
+// test above ran under Pixel 5 emulation (mobile viewport meta), which hid the overflow the R-066 audit measured.
+test('every console route fits at 360 / 390 / 430 / 768', async ({ page, browser }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sets its own viewports')
+  test.setTimeout(420_000) // ~22 routes x 4 widths
+  const admin = uniq('admin')
+  createAdminCli(admin)
+  const { api, token } = await staffApi(admin)
+  const { examId, slotId } = await publishExam(api, token)
+  // One submitted session (a result row) whose termination reason is a long unbreakable string, so the Results and
+  // Integrity card layouts render real rows at 360 px.
+  const cand = await (await browser.newContext()).newPage()
+  await signUpCandidate(cand)
+  await registerAndStart(cand, examId, slotId)
+  for (let i = 0; i < 5; i++) {
+    await cand.getByTestId('option-0').click()
+    if (i < 4) await cand.getByTestId('next').click()
+  }
+  await cand.getByTestId('finish').click()
+  await cand.getByTestId('submit-confirm').click()
+  await expect(cand.getByTestId('submitted')).toBeVisible()
+  await sql`update app.sessions set terminated_reason = ${'x'.repeat(160)} where exam_id = ${examId}`
+  const [question] = await sql`select id from app.questions limit 1`
+  await consoleLogin(page, admin)
+  const routes = [
+    '/',
+    '/questions',
+    '/questions/new',
+    ...(question ? [`/questions/${question.id}`] : []),
+    '/reviews',
+    '/exams',
+    '/exams/new',
+    `/exams/${examId}`,
+    '/live',
+    '/integrity',
+    `/integrity?exam=${examId}`,
+    `/results?exam=${examId}`,
+    '/results',
+    '/analytics',
+    `/analytics?exam=${examId}`,
+    '/ask',
+    '/users',
+    '/org',
+    '/settings',
+    '/audit',
+    '/health',
+    '/gallery',
+  ]
+  // One navigation per route; the widths only resize the window (CSS is responsive). A reload per width made ~90 token
+  // refreshes and tripped the production auth rate limit on the Docker stack.
+  for (const path of routes) {
+    let loaded = false
+    await fitsAtEveryWidth(page, `console ${path}`, async () => {
+      if (!loaded) {
+        await page.goto(`${CONSOLE}${path}`)
+        loaded = true
+      }
+      await page.locator('main').waitFor()
+      await page.waitForLoadState('networkidle')
+      // The seeded rows must really be on screen (card layout under sm), or the check proves nothing.
+      const phone = page.viewportSize()!.width < 640
+      if (path === `/results?exam=${examId}`)
+        await expect(page.getByRole('list', { name: 'Merit list' })).toBeVisible({ visible: phone })
+      if (path === `/integrity?exam=${examId}`)
+        await expect(page.getByRole('list', { name: 'Sessions by risk' }).getByText('x'.repeat(160))).toBeVisible({
+          visible: phone,
+        })
+    })
+  }
 })
 
 // R-068: the console shell. Collapsible sidebar (desktop), drawer (phone), ⌘K and axe on the home page.

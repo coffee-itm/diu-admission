@@ -28,6 +28,7 @@ import {
   Field,
   Input,
   PageHeader,
+  ResponsiveTable,
   Select,
   Skeleton,
   Table,
@@ -68,7 +69,7 @@ export function ExamList() {
       {exams.isLoading ? (
         <Skeleton className="h-48" />
       ) : exams.error ? (
-        <ErrorBox error={exams.error} />
+        <ErrorBox error={exams.error} retry={exams.refetch} />
       ) : exams.data!.length === 0 ? (
         <EmptyState
           icon={<CalendarPlus />}
@@ -83,41 +84,70 @@ export function ExamList() {
         />
       ) : (
         <Card>
-          <Table>
-            <THead>
-              <TR>
-                <TH>Exam</TH>
-                <TH>Status</TH>
-                <TH>First slot</TH>
-                <TH>Registered</TH>
-                <TH>Release</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {exams.data!.map((e) => (
-                <TR key={e.id}>
-                  <TD>
+          <ResponsiveTable
+            caption="Exams"
+            rows={exams.data!}
+            rowKey={(e) => e.id}
+            columns={[
+              {
+                key: 'exam',
+                header: 'Exam',
+                cell: (e) => (
+                  <>
                     <Link to={`/exams/${e.id}`} className="font-medium hover:text-primary" data-testid="exam-row">
                       {e.title}
                     </Link>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs font-normal text-muted-foreground">
                       {e.sections.reduce((a, s) => a + s.count, 0)} questions · {e.durationMin} min ·{' '}
                       {e.securityProfile}
                     </p>
-                  </TD>
-                  <TD>
+                  </>
+                ),
+                cardCell: (e) => (
+                  <>
+                    <Link
+                      to={`/exams/${e.id}`}
+                      className="font-medium hover:text-primary inline-flex min-h-11 items-center"
+                    >
+                      {e.title}
+                    </Link>
+                    <p className="text-xs font-normal text-muted-foreground">
+                      {e.sections.reduce((a, s) => a + s.count, 0)} questions · {e.durationMin} min ·{' '}
+                      {e.securityProfile}
+                    </p>
+                  </>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                cell: (e) => (
+                  <>
                     <StatusBadge value={e.status} />{' '}
                     {e.locked ? <Lock className="inline size-3 text-muted-foreground" aria-label="Locked" /> : null}
-                  </TD>
-                  <TD className="whitespace-nowrap">{fmtDateTime(e.slots[0]?.startAt)}</TD>
-                  <TD className="tabular-nums">{e.slots.reduce((a, s) => a + s.registered, 0)}</TD>
-                  <TD className="whitespace-nowrap">
-                    {e.releasedAt ? <Badge tone="success">Released</Badge> : fmtDateTime(e.releaseAt)}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+                  </>
+                ),
+              },
+              {
+                key: 'slot',
+                header: 'First slot',
+                className: 'whitespace-nowrap',
+                cell: (e) => fmtDateTime(e.slots[0]?.startAt),
+              },
+              {
+                key: 'registered',
+                header: 'Registered',
+                className: 'tabular-nums',
+                cell: (e) => e.slots.reduce((a, s) => a + s.registered, 0),
+              },
+              {
+                key: 'release',
+                header: 'Release',
+                className: 'whitespace-nowrap',
+                cell: (e) => (e.releasedAt ? <Badge tone="success">Released</Badge> : fmtDateTime(e.releaseAt)),
+              },
+            ]}
+          />
         </Card>
       )}
     </div>
@@ -717,7 +747,7 @@ export function ExamDetail() {
     },
   })
   if (q.isLoading) return <Skeleton className="h-96" />
-  if (q.error) return <ErrorBox error={q.error} />
+  if (q.error) return <ErrorBox error={q.error} retry={q.refetch} />
   const e = q.data!
   const manage = can('exam.manage')
   return (
@@ -846,7 +876,7 @@ export function ExamDetail() {
             </TabsTrigger>
           ) : null}
         </TabsList>
-        <TabsContent value="slots" className="mt-4 grid gap-4">
+        <TabsContent value="slots" className="mt-4 grid grid-cols-1 gap-4">
           <Card>
             <Table>
               <THead>
@@ -896,7 +926,7 @@ export function ExamDetail() {
               <CardHeader title="Add a slot" />
               <CardBody>
                 <form
-                  className="grid gap-3 sm:grid-cols-[1fr_1fr_8rem_1fr_auto] sm:items-end"
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_auto]"
                   onSubmit={(ev) => {
                     ev.preventDefault()
                     mut.mutate(() =>
@@ -1042,7 +1072,12 @@ function Seats({ exam }: { exam: ExamRow }) {
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
-        <Select className="w-auto" value={slot} onChange={(ev) => setSlot(ev.target.value)} aria-label="Slot">
+        <Select
+          className="w-full min-w-0 sm:w-auto"
+          value={slot}
+          onChange={(ev) => setSlot(ev.target.value)}
+          aria-label="Slot"
+        >
           {exam.slots.map((s) => (
             <option key={s.id} value={s.id}>
               {fmtDateTime(s.startAt)} {s.location ? `· ${s.location}` : ''}

@@ -87,3 +87,11 @@ Not built, because there is no backend for them: file drop / document upload, ad
 ## Console shell (R-068)
 
 `apps/console/src/app/Shell.tsx`, tokens only, no new ones. Sidebar: `bg-surface` on `border-border`, 240 px, collapsing to a 64 px icon rail (`transition-[width]` 200 ms, off under `prefers-reduced-motion`; choice kept in `localStorage` key `diu.console.nav.collapsed`). Section headings are `h2` at `text-[11px] uppercase tracking-wider text-muted-foreground` (screen-reader only when collapsed). Active item: `bg-primary-soft text-primary-soft-foreground` plus a 2 px `before:bg-primary-soft-foreground` bar (navy in light, blue 300 in dark). Header: `bg-surface/90` blur, breadcrumbs (`Breadcrumbs`, hidden on Home) in its second row, 44 px controls below `lg`. The crest is `public/brand/crest-64.png`, served same-origin under the console base (`import.meta.env.BASE_URL`), so `img-src 'self'` holds. Sidebar and header carry a `view-transition-name`, so a route change only fades the page body. Overlays opened from state (drawer, ⌘K) return focus themselves because Radix only restores it to a `Trigger`.
+
+## Console page anatomy (R-069)
+
+Every console page is `PageHeader` (title, description, wrapping `actions`; the title block has `min-w-0` and the `h1` breaks long words) followed by a `Card` holding a filter bar (`flex flex-wrap gap-2 border-b border-border p-3`, controls `w-full min-w-0 sm:w-auto`, no fixed pixel widths), then the content, then pagination. Content states: `Skeleton` while loading, `ErrorBox` (an `Alert` with Retry) on error, `EmptyState` with the next action when empty.
+
+- Lists of six columns or fewer use `ResponsiveTable` (table from `sm`, cards below). Give the link that carries a test id a `cardCell` without it, and put a row test id in `rowProps`, so ids stay unique. Dense tables (analytics breakdowns, exam slots, live sessions) keep `Table`, which scrolls inside its own card.
+- A CSS grid with `grid gap-*` has one `auto` column, and `auto` takes the min-content width of its widest descendant, so a wide table or `datetime-local` input pushes the whole page past the viewport. Use `grid grid-cols-1` (`minmax(0, 1fr)`) on page and tab-panel grids, and `minmax(0,1fr)` inside custom templates.
+- `TabsList` scrolls sideways inside itself instead of widening the page.

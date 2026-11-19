@@ -2,22 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import type { ResultRow } from '@diu/schemas'
-import {
-  Button,
-  Card,
-  EmptyState,
-  Input,
-  PageHeader,
-  Select,
-  Skeleton,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  toast,
-} from '@diu/ui'
+import { Button, Card, EmptyState, Input, PageHeader, ResponsiveTable, Select, Skeleton, toast } from '@diu/ui'
 import { api } from '../lib/api'
 import { human, mmss } from '../lib/format'
 import { ErrorBox, errMsg, StatusBadge, useSelectedExam } from '../app/common'
@@ -90,7 +75,7 @@ export function Results() {
             aria-label="Search"
           />
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={f.program}
             onChange={(e) => (setPage(0), setF({ ...f, program: e.target.value }))}
             aria-label="Program"
@@ -104,7 +89,7 @@ export function Results() {
             ))}
           </Select>
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={f.eligibility}
             onChange={(e) => (setPage(0), setF({ ...f, eligibility: e.target.value }))}
             aria-label="Eligibility"
@@ -126,7 +111,7 @@ export function Results() {
           <Skeleton className="m-4 h-48" />
         ) : q.error ? (
           <div className="p-4">
-            <ErrorBox error={q.error} />
+            <ErrorBox error={q.error} retry={q.refetch} />
           </div>
         ) : q.data!.data.length === 0 ? (
           <div className="p-6">
@@ -134,55 +119,60 @@ export function Results() {
           </div>
         ) : (
           <>
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Rank</TH>
-                  <TH>Candidate</TH>
-                  <TH>Program</TH>
-                  <TH>Score</TH>
-                  <TH>%</TH>
-                  <TH>Eligibility</TH>
-                  <TH>Time</TH>
-                  <TH>Integrity</TH>
-                  <TH>Status</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {q.data!.data.map((r) => (
-                  <TR key={r.id} data-testid="result-row">
-                    <TD className="tabular-nums font-semibold">{r.rank ?? '—'}</TD>
-                    <TD>
+            <ResponsiveTable
+              caption="Merit list"
+              rows={q.data!.data}
+              rowKey={(r) => r.id}
+              rowProps={() => ({ 'data-testid': 'result-row' })}
+              columns={[
+                {
+                  key: 'rank',
+                  header: 'Rank',
+                  className: 'tabular-nums font-semibold',
+                  cell: (r) => r.rank ?? '—',
+                  cardCell: (r) => `#${r.rank ?? '—'} · ${r.candidateName}`,
+                },
+                {
+                  key: 'candidate',
+                  header: 'Candidate',
+                  cell: (r) => (
+                    <>
                       <p className="font-medium">{r.candidateName}</p>
-                      <p className="text-xs text-muted-foreground">{r.candidateEmail}</p>
-                    </TD>
-                    <TD>{r.programCode}</TD>
-                    <TD className="tabular-nums">
-                      {r.totalScore}/{r.totalQuestions}
-                    </TD>
-                    <TD className="tabular-nums">{r.percentage.toFixed(2)}</TD>
-                    <TD>
+                      <p className="break-all text-xs font-normal text-muted-foreground">{r.candidateEmail}</p>
+                    </>
+                  ),
+                  cardCell: (r) => <span className="break-all text-xs">{r.candidateEmail}</span>,
+                },
+                { key: 'program', header: 'Program', cell: (r) => r.programCode },
+                {
+                  key: 'score',
+                  header: 'Score',
+                  className: 'tabular-nums',
+                  cell: (r) => `${r.totalScore}/${r.totalQuestions}`,
+                },
+                { key: 'pct', header: '%', className: 'tabular-nums', cell: (r) => r.percentage.toFixed(2) },
+                {
+                  key: 'eligibility',
+                  header: 'Eligibility',
+                  cell: (r) => (
+                    <>
                       <StatusBadge value={r.eligibility} />
                       {r.failedSections.length ? (
                         <p className="text-xs text-muted-foreground">Failed: {r.failedSections.join(', ')}</p>
                       ) : null}
-                    </TD>
-                    <TD className="font-mono tabular-nums">{mmss(r.timeTakenSec)}</TD>
-                    <TD>
-                      {r.disqualified ? (
-                        <StatusBadge value="disqualified" />
-                      ) : (
-                        <StatusBadge value={r.integrityStatus} />
-                      )}
-                    </TD>
-                    <TD>
-                      <StatusBadge value={r.status} />
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-            <div className="flex items-center justify-between border-t border-border p-3 text-sm text-muted-foreground">
+                    </>
+                  ),
+                },
+                { key: 'time', header: 'Time', className: 'font-mono tabular-nums', cell: (r) => mmss(r.timeTakenSec) },
+                {
+                  key: 'integrity',
+                  header: 'Integrity',
+                  cell: (r) => <StatusBadge value={r.disqualified ? 'disqualified' : r.integrityStatus} />,
+                },
+                { key: 'status', header: 'Status', cell: (r) => <StatusBadge value={r.status} /> },
+              ]}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-sm text-muted-foreground">
               <span>{q.data!.meta?.total as number} results</span>
               <div className="flex gap-2">
                 <Button

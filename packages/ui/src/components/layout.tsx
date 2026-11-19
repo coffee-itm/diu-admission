@@ -19,7 +19,7 @@ export function CardHeader({
 }) {
   return (
     <div className={cn('flex items-start justify-between gap-4 p-5 pb-0', className)}>
-      <div className="grid gap-1">
+      <div className="grid min-w-0 gap-1">
         <h2 className="text-base font-semibold leading-tight">{title}</h2>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
@@ -139,7 +139,10 @@ export const Tabs = T.Root
 export function TabsList({ className, ...p }: ComponentProps<typeof T.List>) {
   return (
     <T.List
-      className={cn('inline-flex h-10 items-center gap-1 rounded-md bg-muted p-1 text-muted-foreground', className)}
+      className={cn(
+        'inline-flex h-10 max-w-full items-center gap-1 overflow-x-auto rounded-md bg-muted p-1 text-muted-foreground',
+        className,
+      )}
       {...p}
     />
   )
@@ -148,7 +151,7 @@ export function TabsTrigger({ className, ...p }: ComponentProps<typeof T.Trigger
   return (
     <T.Trigger
       className={cn(
-        'inline-flex h-8 items-center rounded-sm px-3 text-sm font-medium transition-colors data-[state=active]:bg-surface data-[state=active]:text-foreground data-[state=active]:shadow-card',
+        'inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-sm px-3 text-sm font-medium transition-colors data-[state=active]:bg-surface data-[state=active]:text-foreground data-[state=active]:shadow-card',
         className,
       )}
       {...p}
@@ -194,13 +197,13 @@ export function PageHeader({
   breadcrumb?: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-3 pb-6 sm:flex-row sm:items-end sm:justify-between">
-      <div className="grid gap-1">
+    <div className="flex flex-col gap-3 pb-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="grid min-w-0 gap-1 sm:flex-1 sm:basis-64">
         {breadcrumb ? <div className="text-xs text-muted-foreground">{breadcrumb}</div> : null}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="break-words text-2xl font-semibold tracking-tight">{title}</h1>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions ? <div className="flex min-w-0 max-w-full flex-wrap gap-2">{actions}</div> : null}
     </div>
   )
 }

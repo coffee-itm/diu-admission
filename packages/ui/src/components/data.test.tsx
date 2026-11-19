@@ -68,4 +68,41 @@ describe('ResponsiveTable', () => {
     expect(html).toContain('No results yet')
     expect(html).not.toContain('<table')
   })
+  it('puts rowProps on the table row only and lets a card cell drop test ids', () => {
+    const html = renderToStaticMarkup(
+      <ResponsiveTable
+        columns={[
+          {
+            key: 'name',
+            header: 'Candidate',
+            cell: (r: Row) => <a data-testid="open">{r.name}</a>,
+            cardCell: (r: Row) => <a>{r.name}</a>,
+          },
+          { key: 'score', header: 'Score', cell: (r: Row) => r.score },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+        rowProps={() => ({ 'data-testid': 'row' })}
+      />,
+    )
+    expect((html.match(/data-testid="row"/g) ?? []).length).toBe(2)
+    expect((html.match(/data-testid="open"/g) ?? []).length).toBe(2)
+    expect((html.match(/Rahima/g) ?? []).length).toBe(2)
+  })
+  it('lets long unbreakable card content wrap instead of widening the page', () => {
+    const html = renderToStaticMarkup(
+      <ResponsiveTable
+        columns={[
+          { key: 'name', header: 'Candidate', cell: (r: Row) => r.name },
+          { key: 'note', header: 'Reason', cell: () => 'x'.repeat(200) },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    )
+    expect(html).toMatch(/<ul[^>]*class="[^"]*grid-cols-1/)
+    expect(html).toMatch(/<li[^>]*class="[^"]*min-w-0/)
+    expect(html).toMatch(/<dl[^>]*class="[^"]*grid-cols-1/)
+    expect(html).toMatch(/<dd[^>]*class="[^"]*break-words/)
+  })
 })

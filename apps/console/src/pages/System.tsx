@@ -352,7 +352,7 @@ export function Audit() {
       <Card>
         <div className="border-b border-border p-3">
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={entity}
             onChange={(e) => (setBefore(null), setEntity(e.target.value))}
             aria-label="Entity"
@@ -372,40 +372,33 @@ export function Audit() {
           <Skeleton className="m-4 h-40" />
         ) : q.error ? (
           <div className="p-4">
-            <ErrorBox error={q.error} />
+            <ErrorBox error={q.error} retry={q.refetch} />
           </div>
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>When</TH>
-                <TH>Actor</TH>
-                <TH>Action</TH>
-                <TH>Entity</TH>
-                <TH>Details</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {q.data!.data.map((a) => (
-                <TR key={a.id}>
-                  <TD className="whitespace-nowrap text-xs">{fmtDateTime(a.at)}</TD>
-                  <TD className="text-sm">{a.actor}</TD>
-                  <TD>
-                    <Badge tone="outline">{a.action}</Badge>
-                  </TD>
-                  <TD className="text-xs text-muted-foreground">
-                    {a.entity} {a.entityId?.slice(-8)}
-                  </TD>
-                  <TD
-                    className="max-w-sm truncate font-mono text-xs text-muted-foreground"
-                    title={JSON.stringify(a.diff)}
-                  >
-                    {JSON.stringify(a.diff)}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+          <ResponsiveTable
+            caption="Audit log"
+            empty="No audit entries"
+            rows={q.data!.data}
+            rowKey={(a) => String(a.id)}
+            columns={[
+              { key: 'when', header: 'When', className: 'whitespace-nowrap text-xs', cell: (a) => fmtDateTime(a.at) },
+              { key: 'actor', header: 'Actor', className: 'text-sm', cell: (a) => a.actor },
+              { key: 'action', header: 'Action', cell: (a) => <Badge tone="outline">{a.action}</Badge> },
+              {
+                key: 'entity',
+                header: 'Entity',
+                className: 'text-xs text-muted-foreground',
+                cell: (a) => `${a.entity} ${a.entityId?.slice(-8) ?? ''}`,
+              },
+              {
+                key: 'details',
+                header: 'Details',
+                className: 'max-w-sm truncate font-mono text-xs text-muted-foreground',
+                cell: (a) => <span title={JSON.stringify(a.diff)}>{JSON.stringify(a.diff)}</span>,
+                cardCell: (a) => <span className="break-all font-mono text-xs">{JSON.stringify(a.diff)}</span>,
+              },
+            ]}
+          />
         )}
         {q.data?.meta?.nextBefore ? (
           <div className="border-t border-border p-3 text-right">
@@ -500,7 +493,7 @@ export function Gallery() {
           <>
             <ThemeToggle />
             <Select
-              className="w-auto"
+              className="w-full min-w-0 sm:w-auto"
               defaultValue={getThemeStyle()}
               onChange={(e) => setThemeStyle(e.target.value as 'modern' | 'institutional')}
               aria-label="Style"

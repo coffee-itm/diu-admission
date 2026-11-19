@@ -138,7 +138,7 @@ export function Live() {
             <Card className="min-w-0">
               <div className="flex flex-wrap gap-2 border-b border-border p-3">
                 <Select
-                  className="w-auto"
+                  className="w-full min-w-0 sm:w-auto"
                   value={filter.status}
                   onChange={(e) => setFilter({ ...filter, status: e.target.value })}
                   aria-label="Status filter"
@@ -152,7 +152,7 @@ export function Live() {
                   ))}
                 </Select>
                 <Select
-                  className="w-auto"
+                  className="w-full min-w-0 sm:w-auto"
                   value={filter.risk}
                   onChange={(e) => setFilter({ ...filter, risk: e.target.value })}
                   aria-label="Risk filter"

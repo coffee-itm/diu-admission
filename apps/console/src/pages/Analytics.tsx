@@ -30,7 +30,7 @@ import {
 } from '@diu/ui'
 import { api } from '../lib/api'
 import { pct } from '../lib/format'
-import { useSelectedExam } from '../app/common'
+import { ErrorBox, useSelectedExam } from '../app/common'
 import { InsightsCard } from './ai'
 
 const tip = {
@@ -106,8 +106,10 @@ export function Analytics() {
         <EmptyState title="No exam selected" />
       ) : summary.isLoading ? (
         <Skeleton className="h-64" />
+      ) : summary.error && !s ? (
+        <ErrorBox error={summary.error} retry={summary.refetch} />
       ) : (
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           <InsightsCard examId={examId} />
           {s ? (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7" data-testid="analytics-cards">
@@ -120,7 +122,7 @@ export function Analytics() {
               <Stat label="Eligible" value={s.eligible} tone="success" />
             </div>
           ) : null}
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader title="Section averages" />
               <CardBody className="h-64">

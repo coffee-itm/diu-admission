@@ -14,6 +14,7 @@ import {
   Field,
   Input,
   PageHeader,
+  ResponsiveTable,
   Select,
   Skeleton,
   Table,
@@ -74,7 +75,7 @@ export function Users() {
         <div className="border-b border-border p-3">
           <Input
             placeholder="Search name or email…"
-            className="sm:w-72"
+            className="w-full sm:w-72"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             id="user-search"
@@ -85,71 +86,84 @@ export function Users() {
           <Skeleton className="m-4 h-40" />
         ) : list.error ? (
           <div className="p-4">
-            <ErrorBox error={list.error} />
+            <ErrorBox error={list.error} retry={list.refetch} />
           </div>
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Name</TH>
-                <TH>Role</TH>
-                <TH>Scope</TH>
-                <TH>2FA</TH>
-                <TH>Status</TH>
-                <TH>Last sign-in</TH>
-                <TH />
-              </TR>
-            </THead>
-            <TBody>
-              {list.data!.data.map((u) => {
-                const s = u.scopes[0]
-                return (
-                  <TR key={u.id} data-testid="user-row">
-                    <TD>
-                      <p className="font-medium">{u.name}</p>
-                      <p className="text-xs text-muted-foreground">{u.email}</p>
-                    </TD>
-                    <TD>{ROLE_LABEL[u.role]}</TD>
-                    <TD className="text-muted-foreground">
-                      {!s
-                        ? '—'
-                        : s.type === 'university'
-                          ? 'University'
-                          : s.type === 'faculty'
-                            ? facultyName(s.facultyId)
-                            : `${facultyName(s.facultyId) ?? ''} / ${deptName(s.departmentId) ?? ''}`}
-                    </TD>
-                    <TD>{u.totpEnabled ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}</TD>
-                    <TD>
-                      <StatusBadge value={u.status === 'active' ? 'active' : 'disabled'} />
-                    </TD>
-                    <TD className="text-muted-foreground">{ago(u.lastLoginAt)}</TD>
-                    <TD>
-                      {u.id !== me?.id && u.role !== 'admin' ? (
-                        <Select
-                          className="h-8 w-auto text-xs"
-                          value=""
-                          aria-label="Actions"
-                          onChange={(e) => e.target.value && act.mutate({ id: u.id, a: e.target.value })}
-                        >
-                          <option value="">Actions…</option>
-                          {u.status === 'active' ? (
-                            <option value="disable">Disable</option>
-                          ) : (
-                            <option value="enable">Enable</option>
-                          )}
-                          <option value="reset-2fa">Reset 2FA</option>
-                          <option value="force-logout">Force sign-out</option>
-                        </Select>
+          <ResponsiveTable
+            caption="Staff"
+            empty="No staff match"
+            rows={list.data!.data}
+            rowKey={(u) => u.id}
+            rowProps={() => ({ 'data-testid': 'user-row' })}
+            columns={[
+              {
+                key: 'name',
+                header: 'Name',
+                cell: (u) => (
+                  <>
+                    <p className="font-medium">{u.name}</p>
+                    <p className="break-all text-xs font-normal text-muted-foreground">{u.email}</p>
+                  </>
+                ),
+              },
+              { key: 'role', header: 'Role', cell: (u) => ROLE_LABEL[u.role] },
+              {
+                key: 'scope',
+                header: 'Scope',
+                className: 'text-muted-foreground',
+                cell: (u) => {
+                  const s = u.scopes[0]
+                  return !s
+                    ? '—'
+                    : s.type === 'university'
+                      ? 'University'
+                      : s.type === 'faculty'
+                        ? facultyName(s.facultyId)
+                        : `${facultyName(s.facultyId) ?? ''} / ${deptName(s.departmentId) ?? ''}`
+                },
+              },
+              {
+                key: 'totp',
+                header: '2FA',
+                cell: (u) => (u.totpEnabled ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                cell: (u) => <StatusBadge value={u.status === 'active' ? 'active' : 'disabled'} />,
+              },
+              {
+                key: 'last',
+                header: 'Last sign-in',
+                className: 'text-muted-foreground',
+                cell: (u) => ago(u.lastLoginAt),
+              },
+              {
+                key: 'actions',
+                header: <span className="sr-only">Actions</span>,
+                cell: (u) =>
+                  u.id !== me?.id && u.role !== 'admin' ? (
+                    <Select
+                      className="h-11 w-full text-sm sm:h-8 sm:w-auto sm:text-xs"
+                      value=""
+                      aria-label="Actions"
+                      onChange={(e) => e.target.value && act.mutate({ id: u.id, a: e.target.value })}
+                    >
+                      <option value="">Actions…</option>
+                      {u.status === 'active' ? (
+                        <option value="disable">Disable</option>
                       ) : (
-                        <MoreHorizontal className="size-4 text-muted-foreground opacity-30" />
+                        <option value="enable">Enable</option>
                       )}
-                    </TD>
-                  </TR>
-                )
-              })}
-            </TBody>
-          </Table>
+                      <option value="reset-2fa">Reset 2FA</option>
+                      <option value="force-logout">Force sign-out</option>
+                    </Select>
+                  ) : (
+                    <MoreHorizontal className="size-4 text-muted-foreground opacity-30" />
+                  ),
+              },
+            ]}
+          />
         )}
       </Card>
       {invites.data?.length ? (

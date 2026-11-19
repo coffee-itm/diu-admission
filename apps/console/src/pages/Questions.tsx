@@ -18,6 +18,7 @@ import {
   Field,
   Input,
   PageHeader,
+  ResponsiveTable,
   Select,
   Skeleton,
   Table,
@@ -121,7 +122,13 @@ export function QuestionList() {
             id="q-search"
             aria-label="Search"
           />
-          <Select className="w-auto" value={f.status} onChange={set('status')} aria-label="Status" id="q-status">
+          <Select
+            className="w-full min-w-0 sm:w-auto"
+            value={f.status}
+            onChange={set('status')}
+            aria-label="Status"
+            id="q-status"
+          >
             <option value="">All statuses</option>
             {QUESTION_STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -129,7 +136,13 @@ export function QuestionList() {
               </option>
             ))}
           </Select>
-          <Select className="w-auto" value={f.section} onChange={set('section')} aria-label="Section" id="q-section">
+          <Select
+            className="w-full min-w-0 sm:w-auto"
+            value={f.section}
+            onChange={set('section')}
+            aria-label="Section"
+            id="q-section"
+          >
             <option value="">All sections</option>
             {SECTION_CODES.map((s) => (
               <option key={s} value={s}>
@@ -138,7 +151,7 @@ export function QuestionList() {
             ))}
           </Select>
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={f.difficulty}
             onChange={set('difficulty')}
             aria-label="Difficulty"
@@ -175,21 +188,17 @@ export function QuestionList() {
             <EmptyState title="No questions match">Try other filters, or write a new question.</EmptyState>
           </div>
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Question</TH>
-                <TH>Section</TH>
-                <TH>Difficulty</TH>
-                <TH>Status</TH>
-                <TH>Author</TH>
-                <TH>Updated</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {list.data!.data.map((q) => (
-                <TR key={q.id}>
-                  <TD className="max-w-md">
+          <ResponsiveTable
+            caption="Questions"
+            rows={list.data!.data}
+            rowKey={(q) => q.id}
+            columns={[
+              {
+                key: 'question',
+                header: 'Question',
+                className: 'max-w-md',
+                cell: (q) => (
+                  <>
                     <Link
                       to={`/questions/${q.id}`}
                       className="line-clamp-2 font-medium hover:text-primary"
@@ -198,18 +207,37 @@ export function QuestionList() {
                       {q.stem}
                     </Link>
                     {q.version > 1 ? <span className="text-xs text-muted-foreground"> v{q.version}</span> : null}
-                  </TD>
-                  <TD className="whitespace-nowrap">{q.sectionCode}</TD>
-                  <TD>{human(q.difficulty)}</TD>
-                  <TD>
-                    <StatusBadge value={q.status} />
-                  </TD>
-                  <TD className="whitespace-nowrap text-muted-foreground">{q.authorName}</TD>
-                  <TD className="whitespace-nowrap text-muted-foreground">{ago(q.updatedAt)}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+                  </>
+                ),
+                cardCell: (q) => (
+                  <>
+                    <Link
+                      to={`/questions/${q.id}`}
+                      className="line-clamp-2 font-medium hover:text-primary inline-flex min-h-11 items-center"
+                    >
+                      {q.stem}
+                    </Link>
+                    {q.version > 1 ? <span className="text-xs text-muted-foreground"> v{q.version}</span> : null}
+                  </>
+                ),
+              },
+              { key: 'section', header: 'Section', className: 'whitespace-nowrap', cell: (q) => q.sectionCode },
+              { key: 'difficulty', header: 'Difficulty', cell: (q) => human(q.difficulty) },
+              { key: 'status', header: 'Status', cell: (q) => <StatusBadge value={q.status} /> },
+              {
+                key: 'author',
+                header: 'Author',
+                className: 'whitespace-nowrap text-muted-foreground',
+                cell: (q) => q.authorName,
+              },
+              {
+                key: 'updated',
+                header: 'Updated',
+                className: 'whitespace-nowrap text-muted-foreground',
+                cell: (q) => ago(q.updatedAt),
+              },
+            ]}
+          />
         )}
         {list.data?.meta?.nextCursor ? (
           <div className="border-t border-border p-3 text-right">
@@ -601,7 +629,7 @@ export function QuestionDetail() {
     onError: (e) => toast.error(errMsg(e)),
   })
   if (q.isLoading) return <Skeleton className="h-96" />
-  if (q.error) return <ErrorBox error={q.error} />
+  if (q.error) return <ErrorBox error={q.error} retry={q.refetch} />
   const d = q.data!
   return (
     <div>
@@ -856,7 +884,7 @@ export function ReviewQueue() {
       <Card>
         <div className="flex flex-wrap gap-2 border-b border-border p-3">
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={f.section}
             onChange={(e) => setF({ ...f, section: e.target.value })}
             aria-label="Section"
@@ -870,7 +898,7 @@ export function ReviewQueue() {
             ))}
           </Select>
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={f.difficulty}
             onChange={(e) => setF({ ...f, difficulty: e.target.value })}
             aria-label="Difficulty"
@@ -888,7 +916,7 @@ export function ReviewQueue() {
           <Skeleton className="m-4 h-32" />
         ) : q.error ? (
           <div className="p-4">
-            <ErrorBox error={q.error} />
+            <ErrorBox error={q.error} retry={q.refetch} />
           </div>
         ) : rows.length === 0 ? (
           <div className="p-6">

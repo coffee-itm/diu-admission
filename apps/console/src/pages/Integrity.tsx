@@ -13,6 +13,7 @@ import {
   EmptyState,
   Field,
   PageHeader,
+  ResponsiveTable,
   Select,
   Skeleton,
   Table,
@@ -63,7 +64,7 @@ export function IntegrityList() {
       <Card>
         <div className="flex flex-wrap gap-2 border-b border-border p-3">
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={risk}
             onChange={(e) => setRisk(e.target.value)}
             aria-label="Risk"
@@ -75,7 +76,7 @@ export function IntegrityList() {
             <option value="low">Low</option>
           </Select>
           <Select
-            className="w-auto"
+            className="w-full min-w-0 sm:w-auto"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
             aria-label="Review status"
@@ -93,27 +94,23 @@ export function IntegrityList() {
           <Skeleton className="m-4 h-32" />
         ) : q.error ? (
           <div className="p-4">
-            <ErrorBox error={q.error} />
+            <ErrorBox error={q.error} retry={q.refetch} />
           </div>
         ) : (q.data ?? []).length === 0 ? (
           <div className="p-6">
             <EmptyState icon={<ShieldAlert />} title="No sessions" />
           </div>
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Candidate</TH>
-                <TH>Session</TH>
-                <TH>Risk</TH>
-                <TH>Top violations</TH>
-                <TH>Review</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {q.data!.map((r) => (
-                <TR key={r.sessionId}>
-                  <TD>
+          <ResponsiveTable
+            caption="Sessions by risk"
+            rows={q.data!}
+            rowKey={(r) => r.sessionId}
+            columns={[
+              {
+                key: 'candidate',
+                header: 'Candidate',
+                cell: (r) => (
+                  <>
                     <Link
                       to={`/integrity/${r.sessionId}`}
                       className="font-medium hover:text-primary"
@@ -121,32 +118,57 @@ export function IntegrityList() {
                     >
                       {r.candidateName}
                     </Link>
-                    <p className="text-xs text-muted-foreground">{r.programCode}</p>
-                  </TD>
-                  <TD>
+                    <p className="text-xs font-normal text-muted-foreground">{r.programCode}</p>
+                  </>
+                ),
+                cardCell: (r) => (
+                  <>
+                    <Link
+                      to={`/integrity/${r.sessionId}`}
+                      className="font-medium hover:text-primary inline-flex min-h-11 items-center"
+                    >
+                      {r.candidateName}
+                    </Link>
+                    <p className="text-xs font-normal text-muted-foreground">{r.programCode}</p>
+                  </>
+                ),
+              },
+              {
+                key: 'session',
+                header: 'Session',
+                cell: (r) => (
+                  <>
                     <StatusBadge value={r.status} />
                     {r.terminatedReason ? (
                       <p className="mt-1 max-w-xs truncate text-xs text-muted-foreground">{r.terminatedReason}</p>
                     ) : null}
-                  </TD>
-                  <TD>
+                  </>
+                ),
+              },
+              {
+                key: 'risk',
+                header: 'Risk',
+                cell: (r) => (
+                  <>
                     <StatusBadge value={r.riskLevel} />{' '}
                     <span className="text-xs tabular-nums text-muted-foreground">{r.riskScore}</span>
-                  </TD>
-                  <TD className="text-xs text-muted-foreground">
-                    {Object.entries(r.counts)
-                      .sort((a, b) => b[1] - a[1])
-                      .slice(0, 3)
-                      .map(([k, v]) => `${human(k)} ×${v}`)
-                      .join(', ') || '—'}
-                  </TD>
-                  <TD>
-                    <StatusBadge value={r.integrityStatus} />
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+                  </>
+                ),
+              },
+              {
+                key: 'violations',
+                header: 'Top violations',
+                className: 'text-xs text-muted-foreground',
+                cell: (r) =>
+                  Object.entries(r.counts)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 3)
+                    .map(([k, v]) => `${human(k)} ×${v}`)
+                    .join(', ') || '—',
+              },
+              { key: 'review', header: 'Review', cell: (r) => <StatusBadge value={r.integrityStatus} /> },
+            ]}
+          />
         )}
       </Card>
     </div>
@@ -197,7 +219,7 @@ export function IntegrityDetail() {
     onError: (e) => toast.error(errMsg(e)),
   })
   if (q.isLoading) return <Skeleton className="h-96" />
-  if (q.error) return <ErrorBox error={q.error} />
+  if (q.error) return <ErrorBox error={q.error} retry={q.refetch} />
   const d = q.data!
   return (
     <div>

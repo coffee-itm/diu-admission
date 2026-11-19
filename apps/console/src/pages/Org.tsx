@@ -63,13 +63,13 @@ export function Org() {
         title="Org units"
         description="Faculty → Department → Program. Candidates choose a program at sign-up."
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {q.isLoading ? (
           <Skeleton className="h-96" />
         ) : q.error ? (
-          <ErrorBox error={q.error} />
+          <ErrorBox error={q.error} retry={q.refetch} />
         ) : (
-          <div className="grid gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-4">
             {q.data!.map((f) => (
               <Card key={f.id}>
                 <CardHeader title={f.name} description={f.code} />
@@ -81,13 +81,14 @@ export function Org() {
                       </p>
                       <ul className="mt-2 flex flex-wrap gap-2">
                         {d.programs.map((p) => (
-                          <li key={p.id}>
+                          <li key={p.id} className="min-w-0 max-w-full">
                             <button
+                              className="max-w-full text-left"
                               disabled={!can('org.manage')}
                               onClick={() => toggle.mutate({ id: p.id, active: !p.active })}
                               title={p.active ? 'Click to deactivate' : 'Click to activate'}
                             >
-                              <Badge tone={p.active ? 'primary' : 'neutral'}>
+                              <Badge tone={p.active ? 'primary' : 'neutral'} className="max-w-full whitespace-normal">
                                 {p.code} · {p.name}
                                 {p.active ? '' : ' (inactive)'}
                               </Badge>

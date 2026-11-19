@@ -8,9 +8,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4580 > 360)",
-      "span.flex.items-center.gap-2 (right 457 > 360)",
-      "span.flex.items-center.gap-2 (right 636 > 360)"
+      "div.lp-marquee.flex.w-max (right 4570 > 360)",
+      "span.flex.items-center.gap-2 (right 447 > 360)",
+      "span.flex.items-center.gap-2 (right 626 > 360)"
     ],
     "errors": [],
     "failed": []
@@ -24,9 +24,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4580 > 390)",
-      "span.flex.items-center.gap-2 (right 457 > 390)",
-      "span.flex.items-center.gap-2 (right 636 > 390)"
+      "div.lp-marquee.flex.w-max (right 4576 > 390)",
+      "span.flex.items-center.gap-2 (right 453 > 390)",
+      "span.flex.items-center.gap-2 (right 632 > 390)"
     ],
     "errors": [],
     "failed": []
@@ -56,9 +56,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4589 > 768)",
-      "span.flex.items-center.gap-2 (right 838 > 768)",
-      "span.flex.items-center.gap-2 (right 1130 > 768)"
+      "div.lp-marquee.flex.w-max (right 4588 > 768)",
+      "span.flex.items-center.gap-2 (right 837 > 768)",
+      "span.flex.items-center.gap-2 (right 1129 > 768)"
     ],
     "errors": [],
     "failed": []
@@ -88,9 +88,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4651 > 1280)",
-      "span.flex.items-center.gap-2 (right 1423 > 1280)",
-      "span.flex.items-center.gap-2 (right 1681 > 1280)"
+      "div.lp-marquee.flex.w-max (right 4654 > 1280)",
+      "span.flex.items-center.gap-2 (right 1426 > 1280)",
+      "span.flex.items-center.gap-2 (right 1684 > 1280)"
     ],
     "errors": [],
     "failed": []
@@ -104,9 +104,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4737 > 1440)",
-      "span.flex.items-center.gap-2 (right 1509 > 1440)",
-      "span.flex.items-center.gap-2 (right 1767 > 1440)"
+      "div.lp-marquee.flex.w-max (right 4734 > 1440)",
+      "span.flex.items-center.gap-2 (right 1506 > 1440)",
+      "span.flex.items-center.gap-2 (right 1764 > 1440)"
     ],
     "errors": [],
     "failed": []
@@ -120,9 +120,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4976 > 1920)",
-      "span.flex.items-center.gap-2 (right 2006 > 1920)",
-      "span.flex.items-center.gap-2 (right 2185 > 1920)"
+      "div.lp-marquee.flex.w-max (right 4978 > 1920)",
+      "span.flex.items-center.gap-2 (right 2008 > 1920)",
+      "span.flex.items-center.gap-2 (right 2187 > 1920)"
     ],
     "errors": [],
     "failed": []
@@ -707,8 +707,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 360,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -719,8 +719,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 390,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -731,8 +731,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 430,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -743,8 +743,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 768,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -755,8 +755,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 1024,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -767,8 +767,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 1280,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -779,8 +779,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 1440,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -791,8 +791,8 @@
     "app": "candidate",
     "theme": "light",
     "width": 1920,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [],
@@ -1095,11 +1095,7 @@
     "finalPath": "/questions",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 720 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 720 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 720 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1111,11 +1107,7 @@
     "finalPath": "/questions",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 720 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 720 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 720 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1127,11 +1119,7 @@
     "finalPath": "/questions",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 720 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 720 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 720 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1395,11 +1383,7 @@
     "finalPath": "/exams",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 768 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 768 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 768 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1411,11 +1395,7 @@
     "finalPath": "/exams",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 768 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 768 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 768 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1427,11 +1407,7 @@
     "finalPath": "/exams",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 768 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 768 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 768 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1444,9 +1420,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 776 > 768)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 776 > 768)",
-      "tr.transition-colors.hover:bg-muted/50 (right 776 > 768)"
+      "table.w-full.caption-bottom.text-sm (right 773 > 768)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 773 > 768)",
+      "tr.transition-colors.hover:bg-muted/50 (right 773 > 768)"
     ],
     "errors": [],
     "failed": []
@@ -1806,8 +1782,8 @@
     "route": "/results",
     "finalPath": "/results",
     "themeApplied": "light",
-    "overflowPx": 92,
-    "offenders": ["select.rounded-md.border.border-border-strong (right 452 > 360)"],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1818,8 +1794,8 @@
     "route": "/results",
     "finalPath": "/results",
     "themeApplied": "light",
-    "overflowPx": 62,
-    "offenders": ["select.rounded-md.border.border-border-strong (right 452 > 390)"],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1830,8 +1806,8 @@
     "route": "/results",
     "finalPath": "/results",
     "themeApplied": "light",
-    "overflowPx": 22,
-    "offenders": ["select.rounded-md.border.border-border-strong (right 452 > 430)"],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -1902,11 +1878,11 @@
     "route": "/analytics",
     "finalPath": "/analytics",
     "themeApplied": "light",
-    "overflowPx": 93,
+    "overflowPx": 0,
     "offenders": [
-      "div.rounded-lg.border.border-border (right 453 > 360)",
-      "div.flex.items-start.justify-between (right 452 > 360)",
-      "button.inline-flex.items-center.justify-center (right 432 > 360)"
+      "table.w-full.caption-bottom.text-sm (right 452 > 360)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 452 > 360)",
+      "tr.transition-colors.hover:bg-muted/50 (right 452 > 360)"
     ],
     "errors": [],
     "failed": []
@@ -1918,11 +1894,11 @@
     "route": "/analytics",
     "finalPath": "/analytics",
     "themeApplied": "light",
-    "overflowPx": 63,
+    "overflowPx": 0,
     "offenders": [
-      "div.rounded-lg.border.border-border (right 453 > 390)",
-      "div.flex.items-start.justify-between (right 452 > 390)",
-      "button.inline-flex.items-center.justify-center (right 432 > 390)"
+      "table.w-full.caption-bottom.text-sm (right 452 > 390)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 452 > 390)",
+      "tr.transition-colors.hover:bg-muted/50 (right 452 > 390)"
     ],
     "errors": [],
     "failed": []
@@ -1934,11 +1910,11 @@
     "route": "/analytics",
     "finalPath": "/analytics",
     "themeApplied": "light",
-    "overflowPx": 23,
+    "overflowPx": 0,
     "offenders": [
-      "div.rounded-lg.border.border-border (right 453 > 430)",
-      "div.flex.items-start.justify-between (right 452 > 430)",
-      "button.inline-flex.items-center.justify-center (right 432 > 430)"
+      "table.w-full.caption-bottom.text-sm (right 452 > 430)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 452 > 430)",
+      "tr.transition-colors.hover:bg-muted/50 (right 452 > 430)"
     ],
     "errors": [],
     "failed": []
@@ -2111,11 +2087,7 @@
     "finalPath": "/users",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 877 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 877 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 877 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2127,11 +2099,7 @@
     "finalPath": "/users",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 877 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 877 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 877 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2143,11 +2111,7 @@
     "finalPath": "/users",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 877 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 877 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 877 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2159,11 +2123,7 @@
     "finalPath": "/users",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 885 > 768)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 885 > 768)",
-      "tr.transition-colors.hover:bg-muted/50 (right 885 > 768)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2175,11 +2135,7 @@
     "finalPath": "/users",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 1125 > 1024)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 1125 > 1024)",
-      "tr.transition-colors.hover:bg-muted/50 (right 1125 > 1024)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2226,12 +2182,8 @@
     "route": "/org",
     "finalPath": "/org",
     "themeApplied": "light",
-    "overflowPx": 62,
-    "offenders": [
-      "div.grid.gap-4 (right 422 > 360)",
-      "div.rounded-lg.border.border-border (right 422 > 360)",
-      "div.flex.items-start.justify-between (right 421 > 360)"
-    ],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2242,12 +2194,8 @@
     "route": "/org",
     "finalPath": "/org",
     "themeApplied": "light",
-    "overflowPx": 32,
-    "offenders": [
-      "div.grid.gap-4 (right 422 > 390)",
-      "div.rounded-lg.border.border-border (right 422 > 390)",
-      "div.flex.items-start.justify-between (right 421 > 390)"
-    ],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2427,11 +2375,7 @@
     "finalPath": "/audit",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 844 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 844 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 844 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2443,11 +2387,7 @@
     "finalPath": "/audit",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 844 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 844 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 844 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2459,11 +2399,7 @@
     "finalPath": "/audit",
     "themeApplied": "light",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 844 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 844 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 844 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -2476,9 +2412,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 852 > 768)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 852 > 768)",
-      "tr.transition-colors.hover:bg-muted/50 (right 852 > 768)"
+      "table.w-full.caption-bottom.text-sm (right 848 > 768)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 848 > 768)",
+      "tr.transition-colors.hover:bg-muted/50 (right 848 > 768)"
     ],
     "errors": [],
     "failed": []
@@ -2492,9 +2428,9 @@
     "themeApplied": "light",
     "overflowPx": 0,
     "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 1092 > 1024)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 1092 > 1024)",
-      "tr.transition-colors.hover:bg-muted/50 (right 1092 > 1024)"
+      "table.w-full.caption-bottom.text-sm (right 1088 > 1024)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 1088 > 1024)",
+      "tr.transition-colors.hover:bg-muted/50 (right 1088 > 1024)"
     ],
     "errors": [],
     "failed": []
@@ -2736,9 +2672,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4580 > 360)",
-      "span.flex.items-center.gap-2 (right 457 > 360)",
-      "span.flex.items-center.gap-2 (right 636 > 360)"
+      "div.lp-marquee.flex.w-max (right 4573 > 360)",
+      "span.flex.items-center.gap-2 (right 450 > 360)",
+      "span.flex.items-center.gap-2 (right 629 > 360)"
     ],
     "errors": [],
     "failed": []
@@ -2752,9 +2688,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4580 > 390)",
-      "span.flex.items-center.gap-2 (right 457 > 390)",
-      "span.flex.items-center.gap-2 (right 636 > 390)"
+      "div.lp-marquee.flex.w-max (right 4578 > 390)",
+      "span.flex.items-center.gap-2 (right 455 > 390)",
+      "span.flex.items-center.gap-2 (right 634 > 390)"
     ],
     "errors": [],
     "failed": []
@@ -2768,9 +2704,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4580 > 430)",
-      "span.flex.items-center.gap-2 (right 457 > 430)",
-      "span.flex.items-center.gap-2 (right 636 > 430)"
+      "div.lp-marquee.flex.w-max (right 4579 > 430)",
+      "span.flex.items-center.gap-2 (right 456 > 430)",
+      "span.flex.items-center.gap-2 (right 635 > 430)"
     ],
     "errors": [],
     "failed": []
@@ -2801,8 +2737,8 @@
     "overflowPx": 0,
     "offenders": [
       "div.lp-float.absolute.-bottom-5 (right 1032 > 1024)",
-      "div.lp-marquee.flex.w-max (right 4589 > 1024)",
-      "span.flex.items-center.gap-2 (right 1130 > 1024)"
+      "div.lp-marquee.flex.w-max (right 4592 > 1024)",
+      "span.flex.items-center.gap-2 (right 1133 > 1024)"
     ],
     "errors": [],
     "failed": []
@@ -2832,9 +2768,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "div.lp-marquee.flex.w-max (right 4736 > 1440)",
-      "span.flex.items-center.gap-2 (right 1508 > 1440)",
-      "span.flex.items-center.gap-2 (right 1766 > 1440)"
+      "div.lp-marquee.flex.w-max (right 4734 > 1440)",
+      "span.flex.items-center.gap-2 (right 1506 > 1440)",
+      "span.flex.items-center.gap-2 (right 1764 > 1440)"
     ],
     "errors": [],
     "failed": []
@@ -3093,7 +3029,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3105,7 +3041,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3117,7 +3053,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3129,7 +3065,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3141,7 +3077,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3153,7 +3089,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3165,7 +3101,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3177,7 +3113,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3189,7 +3125,7 @@
     "overflowPx": 0,
     "offenders": [],
     "errors": [],
-    "failed": []
+    "failed": ["POST /v1/auth/refresh 429"]
   },
   {
     "app": "candidate",
@@ -3435,8 +3371,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 360,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3447,8 +3383,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 390,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3459,8 +3395,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 430,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3471,8 +3407,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 768,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3483,8 +3419,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 1024,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3495,8 +3431,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 1280,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3507,8 +3443,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 1440,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3519,8 +3455,8 @@
     "app": "candidate",
     "theme": "dark",
     "width": 1920,
-    "route": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
-    "finalPath": "/exam/01a1f457-6744-7148-971f-c15c9c4db72f/precheck",
+    "route": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
+    "finalPath": "/exam/01a1f524-6bf7-77f3-abd9-be18e84eafed/precheck",
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [],
@@ -3823,11 +3759,7 @@
     "finalPath": "/questions",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 720 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 720 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 720 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -3839,11 +3771,7 @@
     "finalPath": "/questions",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 720 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 720 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 720 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -3855,11 +3783,7 @@
     "finalPath": "/questions",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 720 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 720 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 720 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4123,11 +4047,7 @@
     "finalPath": "/exams",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 768 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 768 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 768 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4139,11 +4059,7 @@
     "finalPath": "/exams",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 768 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 768 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 768 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4155,11 +4071,7 @@
     "finalPath": "/exams",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 768 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 768 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 768 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4172,9 +4084,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 776 > 768)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 776 > 768)",
-      "tr.transition-colors.hover:bg-muted/50 (right 776 > 768)"
+      "table.w-full.caption-bottom.text-sm (right 773 > 768)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 773 > 768)",
+      "tr.transition-colors.hover:bg-muted/50 (right 773 > 768)"
     ],
     "errors": [],
     "failed": []
@@ -4534,8 +4446,8 @@
     "route": "/results",
     "finalPath": "/results",
     "themeApplied": "dark",
-    "overflowPx": 92,
-    "offenders": ["select.rounded-md.border.border-border-strong (right 452 > 360)"],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4546,8 +4458,8 @@
     "route": "/results",
     "finalPath": "/results",
     "themeApplied": "dark",
-    "overflowPx": 62,
-    "offenders": ["select.rounded-md.border.border-border-strong (right 452 > 390)"],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4558,8 +4470,8 @@
     "route": "/results",
     "finalPath": "/results",
     "themeApplied": "dark",
-    "overflowPx": 22,
-    "offenders": ["select.rounded-md.border.border-border-strong (right 452 > 430)"],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4630,11 +4542,11 @@
     "route": "/analytics",
     "finalPath": "/analytics",
     "themeApplied": "dark",
-    "overflowPx": 93,
+    "overflowPx": 0,
     "offenders": [
-      "div.rounded-lg.border.border-border (right 453 > 360)",
-      "div.flex.items-start.justify-between (right 452 > 360)",
-      "button.inline-flex.items-center.justify-center (right 432 > 360)"
+      "table.w-full.caption-bottom.text-sm (right 452 > 360)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 452 > 360)",
+      "tr.transition-colors.hover:bg-muted/50 (right 452 > 360)"
     ],
     "errors": [],
     "failed": []
@@ -4646,11 +4558,11 @@
     "route": "/analytics",
     "finalPath": "/analytics",
     "themeApplied": "dark",
-    "overflowPx": 63,
+    "overflowPx": 0,
     "offenders": [
-      "div.rounded-lg.border.border-border (right 453 > 390)",
-      "div.flex.items-start.justify-between (right 452 > 390)",
-      "button.inline-flex.items-center.justify-center (right 432 > 390)"
+      "table.w-full.caption-bottom.text-sm (right 452 > 390)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 452 > 390)",
+      "tr.transition-colors.hover:bg-muted/50 (right 452 > 390)"
     ],
     "errors": [],
     "failed": []
@@ -4662,11 +4574,11 @@
     "route": "/analytics",
     "finalPath": "/analytics",
     "themeApplied": "dark",
-    "overflowPx": 23,
+    "overflowPx": 0,
     "offenders": [
-      "div.rounded-lg.border.border-border (right 453 > 430)",
-      "div.flex.items-start.justify-between (right 452 > 430)",
-      "button.inline-flex.items-center.justify-center (right 432 > 430)"
+      "table.w-full.caption-bottom.text-sm (right 452 > 430)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 452 > 430)",
+      "tr.transition-colors.hover:bg-muted/50 (right 452 > 430)"
     ],
     "errors": [],
     "failed": []
@@ -4839,11 +4751,7 @@
     "finalPath": "/users",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 877 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 877 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 877 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4855,11 +4763,7 @@
     "finalPath": "/users",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 877 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 877 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 877 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4871,11 +4775,7 @@
     "finalPath": "/users",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 877 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 877 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 877 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4887,11 +4787,7 @@
     "finalPath": "/users",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 885 > 768)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 885 > 768)",
-      "tr.transition-colors.hover:bg-muted/50 (right 885 > 768)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4903,11 +4799,7 @@
     "finalPath": "/users",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 1125 > 1024)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 1125 > 1024)",
-      "tr.transition-colors.hover:bg-muted/50 (right 1125 > 1024)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4954,12 +4846,8 @@
     "route": "/org",
     "finalPath": "/org",
     "themeApplied": "dark",
-    "overflowPx": 62,
-    "offenders": [
-      "div.grid.gap-4 (right 422 > 360)",
-      "div.rounded-lg.border.border-border (right 422 > 360)",
-      "div.flex.items-start.justify-between (right 421 > 360)"
-    ],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -4970,12 +4858,8 @@
     "route": "/org",
     "finalPath": "/org",
     "themeApplied": "dark",
-    "overflowPx": 32,
-    "offenders": [
-      "div.grid.gap-4 (right 422 > 390)",
-      "div.rounded-lg.border.border-border (right 422 > 390)",
-      "div.flex.items-start.justify-between (right 421 > 390)"
-    ],
+    "overflowPx": 0,
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -5155,11 +5039,7 @@
     "finalPath": "/audit",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 844 > 360)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 844 > 360)",
-      "tr.transition-colors.hover:bg-muted/50 (right 844 > 360)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -5171,11 +5051,7 @@
     "finalPath": "/audit",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 844 > 390)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 844 > 390)",
-      "tr.transition-colors.hover:bg-muted/50 (right 844 > 390)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -5187,11 +5063,7 @@
     "finalPath": "/audit",
     "themeApplied": "dark",
     "overflowPx": 0,
-    "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 844 > 430)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 844 > 430)",
-      "tr.transition-colors.hover:bg-muted/50 (right 844 > 430)"
-    ],
+    "offenders": [],
     "errors": [],
     "failed": []
   },
@@ -5204,9 +5076,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 852 > 768)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 852 > 768)",
-      "tr.transition-colors.hover:bg-muted/50 (right 852 > 768)"
+      "table.w-full.caption-bottom.text-sm (right 848 > 768)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 848 > 768)",
+      "tr.transition-colors.hover:bg-muted/50 (right 848 > 768)"
     ],
     "errors": [],
     "failed": []
@@ -5220,9 +5092,9 @@
     "themeApplied": "dark",
     "overflowPx": 0,
     "offenders": [
-      "table.w-full.caption-bottom.text-sm (right 1092 > 1024)",
-      "thead.border-b.border-border.bg-surface-sunken/60 (right 1092 > 1024)",
-      "tr.transition-colors.hover:bg-muted/50 (right 1092 > 1024)"
+      "table.w-full.caption-bottom.text-sm (right 1088 > 1024)",
+      "thead.border-b.border-border.bg-surface-sunken/60 (right 1088 > 1024)",
+      "tr.transition-colors.hover:bg-muted/50 (right 1088 > 1024)"
     ],
     "errors": [],
     "failed": []
