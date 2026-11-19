@@ -3,8 +3,9 @@ import { useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Maximize, Wifi, XCircle, MonitorSmartphone } from 'lucide-react'
 import type { CandidateExam } from '@diu/schemas'
-import { Alert, Button, Card, Checkbox } from '@diu/ui'
+import { Alert, Button, Card, Checkbox, Stepper } from '@diu/ui'
 import { api } from '../lib/api'
+import { JOURNEY_STEPS } from '../lib/nextAction'
 import { examErrorMessage, setWebcamGranted, startOrResume } from '../features/exam/engine'
 import { openCamera } from '../features/proctor/proctor'
 import { isIOS } from '../features/integrity/detectors'
@@ -77,10 +78,11 @@ export function Precheck() {
     }
   }
   return (
-    <div className="grid gap-6">
+    <div className="mx-auto grid w-full max-w-3xl gap-6">
+      <Stepper steps={JOURNEY_STEPS} current={1} label="Your progress" />
       <div>
         <p className="text-sm text-muted-foreground">Before you start</p>
-        <h1 className="text-2xl font-semibold tracking-tight">{exam?.title ?? 'Exam'}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{exam?.title ?? 'Exam'}</h1>
         {exam ? (
           <p className="text-sm text-muted-foreground">
             {exam.totalQuestions} questions · {exam.durationMin} minutes · one attempt
@@ -88,7 +90,7 @@ export function Precheck() {
         ) : null}
       </div>
       <Card className="p-5">
-        <h2 className="mb-3 font-semibold">System check</h2>
+        <h2 className="mb-3 font-display font-semibold">System check</h2>
         <ul className="grid gap-2">
           {checks.map((c) => (
             <li key={c.id} className="flex items-center gap-3 text-sm" data-testid={`check-${c.id}`}>
@@ -131,7 +133,7 @@ export function Precheck() {
         ) : null}
       </Card>
       <Card className="p-5">
-        <h2 className="mb-3 font-semibold">Rules</h2>
+        <h2 className="mb-3 font-display font-semibold">Rules</h2>
         <ol className="grid list-decimal gap-2 pl-5 text-sm text-muted-foreground">
           {RULES.map((r) => (
             <li key={r}>{r}</li>
@@ -155,7 +157,7 @@ export function Precheck() {
         </label>
       </Card>
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={() => navigate('/dashboard')} id="precheck-back">
           Back
         </Button>

@@ -2,9 +2,10 @@ import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Award, Clock } from 'lucide-react'
 import type { CandidateResult } from '@diu/schemas'
-import { Alert, Badge, Button, Card, Skeleton } from '@diu/ui'
+import { Alert, Badge, Button, Card, Skeleton, Stepper } from '@diu/ui'
 import { api, ApiError } from '../lib/api'
 import { fmtDateTime } from '../lib/format'
+import { JOURNEY_STEPS } from '../lib/nextAction'
 
 const ELIG = {
   ELIGIBLE: { label: 'Eligible', tone: 'success' as const, text: 'You meet the requirements for admission.' },
@@ -33,9 +34,12 @@ export function Result() {
     const e = q.error as ApiError
     const releaseAt = (e.details as { releaseAt?: string } | undefined)?.releaseAt
     return (
-      <Card className="mx-auto grid max-w-md gap-4 p-8 text-center" data-testid="result-withheld">
-        <Clock className="mx-auto size-10 text-primary" />
-        <h1 className="text-xl font-semibold">
+      <Card className="mx-auto grid w-full max-w-md gap-5 p-6 text-center sm:p-8" data-testid="result-withheld">
+        {e.code === 'RESULT_WITHHELD' ? <Stepper steps={JOURNEY_STEPS} current={2} label="Your progress" /> : null}
+        <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-primary-soft text-primary">
+          <Clock className="size-7" />
+        </span>
+        <h1 className="font-display text-xl font-bold tracking-tight">
           {e.code === 'RESULT_WITHHELD' ? 'Results are not published yet' : 'No result found'}
         </h1>
         {releaseAt ? (
@@ -52,8 +56,8 @@ export function Result() {
   const r = q.data!
   if (r.disqualified)
     return (
-      <Card className="mx-auto grid max-w-lg gap-4 p-8" data-testid="result-disqualified">
-        <h1 className="text-xl font-semibold">{r.examTitle}</h1>
+      <Card className="mx-auto grid w-full max-w-lg gap-4 p-6 sm:p-8" data-testid="result-disqualified">
+        <h1 className="font-display text-xl font-bold tracking-tight">{r.examTitle}</h1>
         <Alert tone="danger" title="Disqualified for an integrity violation">
           {r.notice}
         </Alert>
@@ -61,14 +65,15 @@ export function Result() {
     )
   const e = ELIG[r.eligibility!]
   return (
-    <div className="grid gap-4" data-testid="result">
+    <div className="mx-auto grid w-full max-w-3xl gap-4" data-testid="result">
+      <Stepper steps={JOURNEY_STEPS} current={3} label="Your progress" />
       <Card className="p-6">
         <p className="text-sm text-muted-foreground">
           {r.examTitle} · published {fmtDateTime(r.releasedAt)}
         </p>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-5xl font-semibold tabular-nums" data-testid="result-percentage">
+            <p className="font-display text-5xl font-bold tabular-nums" data-testid="result-percentage">
               {r.percentage!.toFixed(2)}%
             </p>
             <p className="text-sm text-muted-foreground">
@@ -82,7 +87,7 @@ export function Result() {
         <p className="mt-4 text-sm text-muted-foreground">{e.text}</p>
       </Card>
       <Card className="p-6">
-        <h2 className="mb-4 font-semibold">Section breakdown</h2>
+        <h2 className="mb-4 font-display font-semibold">Section breakdown</h2>
         <ul className="grid gap-4">
           {r.sections.map((s) => (
             <li key={s.code}>

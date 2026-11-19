@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, CheckCircle2, ClipboardList, MapPin, PlayCircle, Trophy } from 'lucide-react'
+import {
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
+  Compass,
+  Hourglass,
+  MailCheck,
+  MapPin,
+  PlayCircle,
+  Trophy,
+} from 'lucide-react'
 import type { CandidateExam } from '@diu/schemas'
-import { Alert, Badge, Button, Card, EmptyState, Select, Skeleton, toast } from '@diu/ui'
+import { Alert, Badge, Button, Card, EmptyState, Select, Skeleton, Stepper, toast } from '@diu/ui'
 import { api, ApiError } from '../lib/api'
 import { clock, fmtDateTime, fmtTime } from '../lib/format'
 import { useAuth } from '../features/auth/store'
+import { JOURNEY_STEPS, journeyStep, pickNextAction, type NextAction } from '../lib/nextAction'
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => api.clock.now())
@@ -33,21 +44,7 @@ export function Dashboard() {
         </h1>
         {user?.profile ? <p className="text-sm text-muted-foreground">{user.profile.programName}</p> : null}
       </div>
-      {q.data && !q.data.emailVerified ? (
-        <Alert
-          tone="warning"
-          title="Verify your email to register for the exam"
-          action={
-            <Button asChild size="sm" variant="secondary">
-              <Link to="/verify" id="dash-verify">
-                Verify now
-              </Link>
-            </Button>
-          }
-        >
-          We sent a code to {user?.email}.
-        </Alert>
-      ) : null}
+      {q.data ? <NextStep data={q.data} email={user?.email} /> : null}
       {q.isLoading ? (
         <Skeleton className="h-48" />
       ) : q.error ? (
@@ -68,6 +65,108 @@ export function Dashboard() {
         q.data!.exams.map((e) => <ExamCard key={e.id} exam={e} verified={q.data!.emailVerified} />)
       )}
     </div>
+  )
+}
+
+/** The one thing to do next, from data the dashboard already has (R-067). Picks the most urgent action across exams. */
+function NextStep({ data, email }: { data: { exams: CandidateExam[]; emailVerified: boolean }; email?: string }) {
+  const now = useNow()
+  const pick = pickNextAction(data.exams, now, data.emailVerified)
+  const act: NextAction | null = !data.emailVerified ? { kind: 'verify' } : (pick?.act ?? null)
+  if (!act) return null
+  const exam = pick?.exam
+  const startMs = act.kind === 'wait' ? Date.parse(act.startAt) : 0
+  const view: { icon: typeof Compass; title: string; body: React.ReactNode; action?: React.ReactNode } = (() => {
+    switch (act.kind) {
+      case 'verify':
+        return {
+          icon: MailCheck,
+          title: 'Verify your email to register for the exam',
+          body: <>We sent a code to {email ?? 'your email'}.</>,
+          action: (
+            <Button asChild size="sm">
+              <Link to="/verify" id="dash-verify">
+                Verify now
+              </Link>
+            </Button>
+          ),
+        }
+      case 'choose-slot':
+        return {
+          icon: CalendarClock,
+          title: 'Choose your exam slot',
+          body: <>Registration closes on {fmtDateTime(act.regEndAt)}.</>,
+          action: (
+            <Button size="sm" id="next-choose" onClick={() => document.getElementById(`slot-${exam!.id}`)?.focus()}>
+              Pick a slot
+            </Button>
+          ),
+        }
+      case 'wait':
+        return {
+          icon: Hourglass,
+          title: "You're registered. Your slot opens soon",
+          body: (
+            <>
+              Starts {fmtDateTime(act.startAt)}, in{' '}
+              <span className="font-mono tabular-nums">{clock(startMs - now)}</span>. Have{' '}
+              {exam?.webcamRequired ? 'your camera and ' : ''}a stable connection ready.
+            </>
+          ),
+        }
+      case 'start':
+        return {
+          icon: PlayCircle,
+          title: act.resume ? 'Your exam is in progress' : 'Your slot is open. Start when you are ready',
+          body: <>You will run a quick system check first.</>,
+          action: (
+            <Button asChild size="sm">
+              <Link to={`/exam/${exam!.id}/precheck`} id="next-start" data-testid="next-start">
+                <PlayCircle /> {act.resume ? 'Resume exam' : 'Start exam'}
+              </Link>
+            </Button>
+          ),
+        }
+      case 'results-date':
+        return {
+          icon: Hourglass,
+          title: 'Exam submitted. Nothing more to do',
+          body: <>Results will be published on {fmtDateTime(act.releaseAt)}.</>,
+        }
+      case 'view-result':
+        return {
+          icon: Trophy,
+          title: 'Your result is published',
+          body: <>See your score and section breakdown.</>,
+          action: (
+            <Button asChild size="sm">
+              <Link to={`/result?exam=${exam!.id}`} id="next-result" data-testid="next-result">
+                <Trophy /> View result
+              </Link>
+            </Button>
+          ),
+        }
+      case 'closed':
+        return {
+          icon: Compass,
+          title: 'Nothing to do right now',
+          body: <>Registration is closed or the slot has ended.</>,
+        }
+    }
+  })()
+  const Icon = view.icon
+  return (
+    <Card className="flex flex-wrap items-center gap-4 border-primary/40 p-5" data-testid="next-step">
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">
+        <Icon className="size-5" />
+      </span>
+      <div className="grid min-w-0 flex-1 gap-0.5 basis-56">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next step</p>
+        <h2 className="font-display text-base font-semibold leading-snug">{view.title}</h2>
+        <p className="text-sm text-muted-foreground">{view.body}</p>
+      </div>
+      {view.action}
+    </Card>
   )
 }
 
@@ -111,6 +210,9 @@ function ExamCard({ exam, verified }: { exam: CandidateExam; verified: boolean }
         ) : (
           <Badge>Registration closed</Badge>
         )}
+      </div>
+      <div className="border-b border-border px-5 py-4">
+        <Stepper steps={JOURNEY_STEPS} current={journeyStep(exam)} label="Your progress" />
       </div>
       <div className="grid gap-4 p-5">
         {exam.resultAvailable ? (

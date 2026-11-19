@@ -30,6 +30,32 @@ test('candidate public pages fit the screen', async ({ page }) => {
   }
 })
 
+// R-067: every step of the guided sign-up. Resize only (a reload would return to step 1); never POSTs.
+test('sign-up fits at every step from 360 to 768 px', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sets its own viewports')
+  await page.goto(`${CANDIDATE}/signup`)
+  const stepCheck = async (label: string) => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await noHorizontalScroll(page), `${label} @${width}px`).toBe(true)
+    }
+    expect(await critical(page), label).toEqual([])
+  }
+  await stepCheck('/signup step 1')
+  await page.getByTestId('su-name').fill('Rahima Khatun')
+  await page.getByTestId('su-email').fill('rahima@e2e.test')
+  await page.getByTestId('su-phone').fill('01712345678')
+  await page.getByTestId('su-password').fill('e2e-Correct-horse-staple-42')
+  await page.getByTestId('su-next').click()
+  await expect(page.getByTestId('su-ssc')).toBeVisible()
+  await stepCheck('/signup step 2')
+  await page.getByTestId('su-ssc').fill('5')
+  await page.getByTestId('su-hsc').fill('4.83')
+  await page.getByTestId('su-next').click()
+  await expect(page.getByTestId('su-submit')).toBeVisible()
+  await stepCheck('/signup step 3')
+})
+
 test('console pages fit the screen', async ({ page }) => {
   const admin = uniq('admin')
   createAdminCli(admin)

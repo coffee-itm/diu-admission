@@ -1,12 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck } from 'lucide-react'
-import { Alert, Button, Card, Field, Input, Select, toast, useTurnstile } from '@diu/ui'
+import { ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react'
+import { Alert, Button, Card, Field, Input, Select, Stepper, toast, useTurnstile } from '@diu/ui'
 import { api, ApiError } from '../lib/api'
 import { login, reloadMe } from '../features/auth/session'
 import { useAuth } from '../features/auth/store'
 import { CAMPUS_SRCSET } from '../lib/brand'
+import {
+  FIELD_ID,
+  firstInvalid,
+  SIGNUP_STEPS,
+  stepForErrors,
+  validateStep,
+  type SignupFields,
+} from '../lib/signupSteps'
 
 function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
@@ -151,10 +159,19 @@ export function Login() {
 
 type Program = { id: string; code: string; name: string; faculty: string }
 
+const GROUPS: Record<string, string> = {
+  science: 'Science',
+  business_studies: 'Business Studies',
+  humanities: 'Humanities',
+  other: 'Other',
+}
+const LAST = SIGNUP_STEPS.length - 1
+
+/** Guided 3-step sign-up (R-067). One state object and one POST /auth/register, same body as the single-page form. */
 export function Signup() {
   const navigate = useNavigate()
   const programs = useQuery({ queryKey: ['programs'], queryFn: () => api.get<Program[]>('/programs/public') })
-  const [f, setF] = useState({
+  const [f, setF] = useState<SignupFields>({
     fullName: '',
     email: '',
     phone: '',
@@ -164,23 +181,54 @@ export function Signup() {
     hscGroup: 'science',
     password: '',
   })
+  const [step, setStep] = useState(0)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const ts = useTurnstile(SITE_KEY)
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  // Where focus goes after the next render: the step heading, or a field id. Never set on first render.
+  const focusNext = useRef<string | null>(null)
+  useEffect(() => {
+    const t = focusNext.current
+    focusNext.current = null
+    if (t === 'heading') headingRef.current?.focus()
+    else if (t) document.getElementById(t)?.focus()
+  }, [step, errors])
+  const set = (k: keyof SignupFields) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const goTo = (n: number) => {
+    if (step === LAST) ts.reset()
+    focusNext.current = 'heading'
+    setError(null)
+    setStep(n)
+  }
+  const next = () => {
+    const local: Record<string, string> = { ...validateStep(step, f) }
+    if (
+      step === 0 &&
+      !local.email &&
+      (document.getElementById(FIELD_ID.email) as HTMLInputElement | null)?.validity.typeMismatch
+    )
+      local.email = 'Enter a valid email address'
+    setErrors(local)
+    const bad = firstInvalid(step, local)
+    if (bad) focusNext.current = FIELD_ID[bad]
+    else goTo(step + 1)
+  }
   const groups = Object.entries(
     (programs.data ?? []).reduce<Record<string, Program[]>>((acc, pr) => ((acc[pr.faculty] ??= []).push(pr), acc), {}),
   )
+  const programName = programs.data?.find((p) => p.id === f.programId)?.name
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const local: Record<string, string> = {}
-    if (f.password.length < 10) local.password = 'At least 10 characters'
-    if (!/^(?:\+?880|0)?1[3-9]\d{8}$/.test(f.phone.trim()))
-      local.phone = 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX)'
-    if (!f.programId) local.programId = 'Choose your program'
+    if (step < LAST) return next()
+    const local: Record<string, string> = validateStep(LAST, f)
     setErrors(local)
-    if (Object.keys(local).length) return
+    if (Object.keys(local).length) {
+      const bad = Object.keys(local)[0] as keyof typeof FIELD_ID
+      focusNext.current = FIELD_ID[bad] ?? null
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -196,6 +244,11 @@ export function Signup() {
         setErrors(err.fieldErrors)
         const d = err.details as { warning?: string } | undefined
         setError(d?.warning ? `${err.message}: ${d.warning}` : err.message)
+        // Show the step that owns the failing field.
+        const at = stepForErrors(err.fieldErrors)
+        const bad = firstInvalid(at, err.fieldErrors)
+        if (at !== step) setStep(at)
+        focusNext.current = bad ? FIELD_ID[bad] : null
       } else setError('Something went wrong')
     } finally {
       setBusy(false)
@@ -204,139 +257,210 @@ export function Signup() {
   }
   return (
     <AuthCard title="Create your account" subtitle="Candidates only. Staff accounts are created by invitation.">
-      <form className="grid gap-4" onSubmit={submit} noValidate>
-        {error ? <Alert tone="danger">{error}</Alert> : null}
-        <Field label="Full name" error={errors.fullName}>
-          {(p) => (
-            <Input
-              {...p}
-              id="su-name"
-              data-testid="su-name"
-              autoComplete="name"
-              required
-              value={f.fullName}
-              onChange={set('fullName')}
-            />
-          )}
-        </Field>
-        <Field label="Email" error={errors.email}>
-          {(p) => (
-            <Input
-              {...p}
-              id="su-email"
-              data-testid="su-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={f.email}
-              onChange={set('email')}
-            />
-          )}
-        </Field>
-        <Field label="Mobile number" hint="Bangladeshi number, e.g. 01712345678" error={errors.phone}>
-          {(p) => (
-            <Input
-              {...p}
-              id="su-phone"
-              data-testid="su-phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              required
-              value={f.phone}
-              onChange={set('phone')}
-            />
-          )}
-        </Field>
-        <Field label="Intended program" error={errors.programId}>
-          {(p) => (
-            <Select
-              {...p}
-              id="su-program"
-              data-testid="su-program"
-              required
-              value={f.programId}
-              onChange={set('programId')}
-            >
-              <option value="">{programs.isLoading ? 'Loading…' : 'Choose a program'}</option>
-              {groups.map(([fac, list]) => (
-                <optgroup key={fac} label={fac}>
-                  {(list ?? []).map((pr) => (
-                    <option key={pr.id} value={pr.id}>
-                      {pr.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="SSC GPA" error={errors.sscGpa}>
-            {(p) => (
-              <Input
-                {...p}
-                id="su-ssc"
-                data-testid="su-ssc"
-                type="number"
-                step="0.01"
-                min="1"
-                max="5"
-                required
-                value={f.sscGpa}
-                onChange={set('sscGpa')}
-              />
-            )}
-          </Field>
-          <Field label="HSC GPA" error={errors.hscGpa}>
-            {(p) => (
-              <Input
-                {...p}
-                id="su-hsc"
-                data-testid="su-hsc"
-                type="number"
-                step="0.01"
-                min="1"
-                max="5"
-                required
-                value={f.hscGpa}
-                onChange={set('hscGpa')}
-              />
-            )}
-          </Field>
-        </div>
-        <Field label="HSC group">
-          {(p) => (
-            <Select {...p} id="su-group" data-testid="su-group" value={f.hscGroup} onChange={set('hscGroup')}>
-              <option value="science">Science</option>
-              <option value="business_studies">Business Studies</option>
-              <option value="humanities">Humanities</option>
-              <option value="other">Other</option>
-            </Select>
-          )}
-        </Field>
-        <Field
-          label="Password"
-          hint="At least 10 characters. A short phrase is easiest to remember."
-          error={errors.password}
+      <form className="grid gap-5" onSubmit={submit} noValidate>
+        <Stepper steps={SIGNUP_STEPS} current={step} label="Sign-up progress" />
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          aria-live="polite"
+          data-testid="su-step"
+          className="font-display text-lg font-semibold tracking-tight outline-none"
         >
-          {(p) => (
-            <Input
-              {...p}
-              id="su-password"
-              data-testid="su-password"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={f.password}
-              onChange={set('password')}
-            />
+          Step {step + 1} of {SIGNUP_STEPS.length}: {SIGNUP_STEPS[step]!.label}
+        </h2>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <div key={step} className="grid gap-4 animate-[vt-in_200ms_ease_both] motion-reduce:animate-none">
+          {step === 0 ? (
+            <>
+              <Field label="Full name" error={errors.fullName}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    id="su-name"
+                    data-testid="su-name"
+                    autoComplete="name"
+                    required
+                    value={f.fullName}
+                    onChange={set('fullName')}
+                  />
+                )}
+              </Field>
+              <Field label="Email" error={errors.email}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    id="su-email"
+                    data-testid="su-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={f.email}
+                    onChange={set('email')}
+                  />
+                )}
+              </Field>
+              <Field label="Mobile number" hint="Bangladeshi number, e.g. 01712345678" error={errors.phone}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    id="su-phone"
+                    data-testid="su-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    required
+                    value={f.phone}
+                    onChange={set('phone')}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Password"
+                hint="At least 10 characters. A short phrase is easiest to remember."
+                error={errors.password}
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    id="su-password"
+                    data-testid="su-password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={f.password}
+                    onChange={set('password')}
+                  />
+                )}
+              </Field>
+            </>
+          ) : step === 1 ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="SSC GPA" error={errors.sscGpa}>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      id="su-ssc"
+                      data-testid="su-ssc"
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max="5"
+                      required
+                      value={f.sscGpa}
+                      onChange={set('sscGpa')}
+                    />
+                  )}
+                </Field>
+                <Field label="HSC GPA" error={errors.hscGpa}>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      id="su-hsc"
+                      data-testid="su-hsc"
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max="5"
+                      required
+                      value={f.hscGpa}
+                      onChange={set('hscGpa')}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Field label="HSC group" error={errors.hscGroup}>
+                {(p) => (
+                  <Select {...p} id="su-group" data-testid="su-group" value={f.hscGroup} onChange={set('hscGroup')}>
+                    {Object.entries(GROUPS).map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="Intended program" error={errors.programId}>
+                {(p) => (
+                  <Select
+                    {...p}
+                    id="su-program"
+                    data-testid="su-program"
+                    required
+                    value={f.programId}
+                    onChange={set('programId')}
+                  >
+                    <option value="">{programs.isLoading ? 'Loading…' : 'Choose a program'}</option>
+                    {groups.map(([fac, list]) => (
+                      <optgroup key={fac} label={fac}>
+                        {(list ?? []).map((pr) => (
+                          <option key={pr.id} value={pr.id}>
+                            {pr.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <section
+                aria-label="Review your details"
+                className="rounded-lg border border-border bg-surface-sunken p-4"
+              >
+                <div className="grid gap-3 text-sm">
+                  <SummaryRow
+                    title="Account"
+                    onEdit={() => goTo(0)}
+                    rows={[
+                      ['Name', f.fullName.trim()],
+                      ['Email', f.email.trim()],
+                      ['Mobile', f.phone.trim()],
+                    ]}
+                  />
+                  <SummaryRow
+                    title="Academics"
+                    onEdit={() => goTo(1)}
+                    rows={[
+                      ['SSC GPA', f.sscGpa],
+                      ['HSC GPA', f.hscGpa],
+                      ['HSC group', GROUPS[f.hscGroup] ?? f.hscGroup],
+                    ]}
+                  />
+                  {programName ? <SummaryRow title="Program" rows={[['Intended program', programName]]} /> : null}
+                </div>
+              </section>
+              {ts.widget}
+            </>
           )}
-        </Field>
-        {ts.widget}
-        <Button type="submit" loading={busy} disabled={ts.required && !ts.token} id="su-submit" data-testid="su-submit">
-          Create account
-        </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {step > 0 ? (
+            <Button type="button" variant="secondary" onClick={() => goTo(step - 1)} id="su-back" data-testid="su-back">
+              <ArrowLeft /> Back
+            </Button>
+          ) : (
+            <span />
+          )}
+          {step < LAST ? (
+            <Button key="next" type="submit" id="su-next" data-testid="su-next">
+              Next <ArrowRight />
+            </Button>
+          ) : (
+            <Button
+              key="submit"
+              type="submit"
+              loading={busy}
+              disabled={ts.required && !ts.token}
+              id="su-submit"
+              data-testid="su-submit"
+            >
+              Create account
+            </Button>
+          )}
+        </div>
         <p className="text-center text-sm text-muted-foreground">
           Already registered?{' '}
           <Link to="/login" id="link-login" className="text-primary hover:underline" viewTransition>
@@ -345,6 +469,35 @@ export function Signup() {
         </p>
       </form>
     </AuthCard>
+  )
+}
+
+/** One block of the read-only review on the last sign-up step. */
+function SummaryRow({ title, rows, onEdit }: { title: string; rows: [string, string][]; onEdit?: () => void }) {
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Edit ${title.toLowerCase()} details`}
+            className="rounded-sm text-sm font-medium text-primary hover:underline"
+          >
+            Edit
+          </button>
+        ) : null}
+      </div>
+      <dl className="grid gap-1">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex flex-wrap justify-between gap-x-3 break-all">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="font-medium text-foreground">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 

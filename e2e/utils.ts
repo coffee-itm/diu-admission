@@ -190,9 +190,15 @@ export async function signUpCandidate(page: Page, programCode = 'CSE') {
   const email = uniq('cand')
   await page.goto(`${CANDIDATE}/`)
   await page.getByTestId('cta-signup').click()
+  // R-067: guided 3-step sign-up (account -> academics -> program).
   await page.getByTestId('su-name').fill('Rahima Khatun')
   await page.getByTestId('su-email').fill(email)
   await page.getByTestId('su-phone').fill('01712345678')
+  await page.getByTestId('su-password').fill(PASSWORD)
+  await page.getByTestId('su-next').click()
+  await page.getByTestId('su-ssc').fill('5')
+  await page.getByTestId('su-hsc').fill('4.83')
+  await page.getByTestId('su-next').click()
   const program = page.getByTestId('su-program')
   await expect(program.locator('option')).not.toHaveCount(1)
   const value = await program
@@ -200,11 +206,9 @@ export async function signUpCandidate(page: Page, programCode = 'CSE') {
     .first()
     .getAttribute('value')
   await program.selectOption(value!)
-  await page.getByTestId('su-ssc').fill('5')
-  await page.getByTestId('su-hsc').fill('4.83')
-  await page.getByTestId('su-password').fill(PASSWORD)
   const t0 = Date.now() - 1000
   await page.getByTestId('su-submit').click()
+  await expect(page).toHaveURL(/\/verify/)
   await page.getByTestId('verify-code').fill(await mailCode(email, t0))
   await page.getByTestId('verify-submit').click()
   await page.getByTestId('login-email').fill(email)
