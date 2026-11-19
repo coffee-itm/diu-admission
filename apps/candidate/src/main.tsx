@@ -1,12 +1,10 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router'
-import { applyTheme, Toaster, TURNSTILE_SCRIPT_URL, watchSystemTheme } from '@diu/ui'
+import { applyTheme, TURNSTILE_SCRIPT_URL, watchSystemTheme } from '@diu/ui'
 import './styles.css'
-import { queryClient } from './lib/api'
 import { bootstrap } from './features/auth/session'
 import { router } from './app/router'
+import { AppTree } from './app/AppTree'
 
 // Trusted Types (§5.4): the app never assigns HTML strings; a strict default policy rejects any library that tries.
 const tt = (
@@ -37,11 +35,11 @@ applyTheme()
 watchSystemTheme()
 void bootstrap()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster />
-    </QueryClientProvider>
-  </StrictMode>,
-)
+const root = document.getElementById('root')!
+const app = <AppTree router={<RouterProvider router={router} />} />
+// `/` ships prerendered (scripts/prerender.mjs): hydrate it so the painted nodes (the LCP heading) are kept, not replaced.
+if (location.pathname === '/' && root.firstElementChild) {
+  hydrateRoot(root, app, { onRecoverableError: (err) => console.error('hydration', err) })
+} else {
+  createRoot(root).render(app)
+}

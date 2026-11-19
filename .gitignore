@@ -12,3 +12,4 @@ e2e/.auth
 backups
 *.tsbuildinfo
 load/tokens.json
+dist-ssr

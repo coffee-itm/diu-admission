@@ -49,6 +49,13 @@ export default defineConfig({
   plugins: [react({ babel: { plugins: [['babel-plugin-react-compiler', {}]] } }), tailwind(), themeInit(), mediapipe()],
   server: { proxy: { '/v1': { target: api, ws: true, changeOrigin: false } } },
   preview: { proxy: { '/v1': { target: api, ws: true } } },
-  build: { target: 'es2022', sourcemap: false, modulePreload: { polyfill: false } },
+  build: {
+    target: 'es2022',
+    sourcemap: false,
+    modulePreload: { polyfill: false },
+    // Never inline fonts as data: URIs: the CSP is `font-src 'self'` (data: fonts are blocked and the glyph subset
+    // silently falls back). Other small assets keep Vite's default inlining.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
+  },
   test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], setupFiles: ['fake-indexeddb/auto'] },
 } as Parameters<typeof defineConfig>[0])

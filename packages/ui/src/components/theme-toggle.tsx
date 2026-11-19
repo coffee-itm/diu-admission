@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import { useState } from 'react'
-import { getThemeMode, setThemeMode, type ThemeMode } from '../theme'
+import { useSyncExternalStore } from 'react'
+import { getThemeMode, setThemeMode, subscribeThemeMode, type ThemeMode } from '../theme'
 import { Button } from './button'
 
 const next: Record<ThemeMode, ThemeMode> = { light: 'dark', dark: 'system', system: 'light' }
@@ -8,7 +8,8 @@ const label: Record<ThemeMode, string> = { light: 'Light theme', dark: 'Dark the
 
 /** Cycles light → dark → system (D12). */
 export function ThemeToggle({ className }: { className?: string }) {
-  const [mode, setMode] = useState<ThemeMode>(() => getThemeMode())
+  // The server snapshot ('system') is used while hydrating the prerendered page, then the stored mode takes over.
+  const mode = useSyncExternalStore(subscribeThemeMode, getThemeMode, (): ThemeMode => 'system')
   const Icon = mode === 'light' ? Sun : mode === 'dark' ? Moon : Monitor
   return (
     <Button
@@ -20,9 +21,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={`${label[mode]} (click to change)`}
       title={label[mode]}
       onClick={() => {
-        const m = next[mode]
-        setThemeMode(m)
-        setMode(m)
+        setThemeMode(next[mode])
       }}
     >
       <Icon />

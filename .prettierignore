@@ -4,3 +4,4 @@ coverage
 packages/db/migrations
 docs/rebuild_plan.md
 docs/api/openapi.json
+dist-ssr

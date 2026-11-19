@@ -23,10 +23,51 @@
 	# Static assets only (JS/CSS/HTML/SVG/wasm): ~3× smaller transfers. API JSON is deliberately not compressed
 	# (no BREACH-style oracle next to tokens).
 	encode zstd gzip
-	@assets path /assets/*
+	# Hashed assets: immutable only if the file exists. A missing one is a plain 404 (file_server), never the HTML
+	# shell under an `immutable` header: /assets/* is excluded from the SPA fallback below.
+	@assets {
+		path /assets/*
+		file
+	}
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	header /index.html Cache-Control "no-cache"
-	try_files {path} /index.html
+	# The shell must never be heuristically cached (it names the current hashed bundles): no-cache on every HTML
+	# response, i.e. any non-asset request (an existing index.html, or the fallback below).
+	@shell not path /assets/*
+	header @shell Cache-Control "no-cache"
+	@fallback {
+		not path /assets/*
+		not file
+	}
+	rewrite @fallback /index.html
+	file_server
+}
+
+# Candidate app: `/` is the prerendered landing page (index.html); every other route gets the empty SPA shell (app.html).
+(spa_candidate) {
+	encode zstd gzip
+	# Hashed assets: immutable only if the file exists. A missing one is a plain 404 (file_server), never the HTML
+	# shell under an `immutable` header: /assets/* is excluded from the SPA fallback below.
+	@assets {
+		path /assets/*
+		file
+	}
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# no-cache on the entry documents, also when the fallback rewrites to app.html (header matchers see the original path).
+	@shell {
+		not path /assets/*
+		not file
+	}
+	@entry path / /index.html /app.html
+	header @shell Cache-Control "no-cache"
+	header @entry Cache-Control "no-cache"
+	# `/` is a directory (the fallback below would serve app.html), so serve the prerendered page explicitly.
+	@home path /
+	rewrite @home /index.html
+	@fallback {
+		not path /assets/*
+		not file
+	}
+	rewrite @fallback /app.html
 	file_server
 }
 
@@ -59,7 +100,7 @@
 	}
 	handle {
 		root * /srv/candidate
-		import spa
+		import spa_candidate
 	}
 }
 
@@ -96,6 +137,6 @@
 	handle {
 		import csp_candidate
 		root * /srv/candidate
-		import spa
+		import spa_candidate
 	}
 }

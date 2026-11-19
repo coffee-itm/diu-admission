@@ -56,6 +56,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- R-062: the candidate landing page is prerendered at build time and hydrated, so on a slow 3G connection its content
+  paints from the HTML (LCP 2.6 s → 1.4 s). A web font subset that the CSP blocked (it was inlined as a `data:` URI)
+  now loads. Missing static assets return 404 instead of a cached HTML page, and console pages are no longer cached
+  heuristically across deploys.
 - D-26: API calls from both apps time out instead of hanging on a stalled connection (candidate 20 s, console 30 s;
   longer for AI, imports, exports and releases; none for recompute). A token refresh that fails on the network, or with
   a 5xx during a deploy, no longer signs a candidate out mid-exam.

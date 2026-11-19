@@ -1,3 +1,178 @@
 @import 'tailwindcss';
 @import '@diu/ui/styles.css';
 @source './';
+
+/*
+ * Landing page motion (CSS only: no JS, so it works in the prerendered HTML and with JS disabled).
+ * The hero <h1> is the LCP element: it never starts hidden. Everything here uses semantic tokens.
+ */
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes lp-aurora {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(6%, -8%, 0) scale(1.15);
+  }
+  66% {
+    transform: translate3d(-5%, 6%, 0) scale(0.92);
+  }
+}
+@keyframes lp-float {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes lp-shine {
+  to {
+    background-position: 200% center;
+  }
+}
+@keyframes lp-countdown {
+  to {
+    stroke-dashoffset: 113;
+  }
+}
+@keyframes lp-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes lp-pick {
+  0%,
+  35% {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+  45%,
+  100% {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+}
+@keyframes lp-check {
+  0%,
+  40% {
+    transform: scale(0);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+  60%,
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes lp-ping {
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes lp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@layer components {
+  /* Staggered entrance: set the delay with `[--d:120ms]`. */
+  .lp-rise {
+    animation: lp-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+  }
+  /* Reveal on scroll, where the browser supports scroll-driven animations; otherwise simply visible. */
+  @supports (animation-timeline: view()) {
+    .lp-reveal {
+      animation: lp-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+  }
+  .lp-aurora {
+    animation: lp-aurora 18s ease-in-out infinite;
+    will-change: transform;
+  }
+  .lp-float {
+    animation: lp-float 6s ease-in-out infinite;
+  }
+  .lp-shine {
+    background-image: linear-gradient(90deg, var(--primary), var(--accent), var(--primary));
+    background-size: 200% auto;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: lp-shine 6s linear infinite;
+  }
+  .lp-countdown {
+    stroke-dasharray: 113;
+    animation: lp-countdown 54s linear infinite;
+  }
+  .lp-grow {
+    transform-origin: left;
+    animation: lp-grow 1.6s cubic-bezier(0.22, 1, 0.36, 1) 400ms both;
+  }
+  .lp-pick {
+    animation: lp-pick 5s ease-out infinite;
+  }
+  .lp-check {
+    animation: lp-check 5s ease-out infinite;
+  }
+  .lp-ping {
+    animation: lp-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+  .lp-marquee {
+    animation: lp-marquee 32s linear infinite;
+  }
+  .lp-marquee-mask {
+    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+  .lp-grid {
+    background-image:
+      linear-gradient(to right, var(--border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+  }
+  /* Hover glow that follows the card's own gradient border. */
+  .lp-glow {
+    position: relative;
+    isolation: isolate;
+  }
+  .lp-glow::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(135deg, var(--primary), transparent 45%, var(--accent));
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+  .lp-glow:hover::before,
+  .lp-glow:focus-within::before {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lp-rise,
+    .lp-reveal,
+    .lp-aurora,
+    .lp-float,
+    .lp-shine,
+    .lp-countdown,
+    .lp-grow,
+    .lp-pick,
+    .lp-check,
+    .lp-ping,
+    .lp-marquee {
+      animation: none !important;
+    }
+  }
+}

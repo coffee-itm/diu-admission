@@ -1,13 +1,13 @@
-import { Link, Outlet, useNavigate } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { LogOut } from 'lucide-react'
-import { Button, ThemeToggle } from '@diu/ui'
+import { Button, cn, ThemeToggle } from '@diu/ui'
 import { useAuth } from '../features/auth/store'
 import { logout } from '../features/auth/session'
 
 export function Logo() {
   return (
     <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight" id="logo">
-      <span className="grid size-8 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
+      <span className="grid size-8 place-items-center rounded-lg bg-linear-to-br from-primary to-accent text-sm font-bold text-primary-foreground shadow-card">
         D
       </span>
       <span>
@@ -20,10 +20,17 @@ export function Logo() {
 export function Shell() {
   const user = useAuth((s) => s.user)
   const navigate = useNavigate()
+  // The landing page is full-bleed (its sections set their own width); every other page keeps the narrow column.
+  const wide = useLocation().pathname === '/'
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-4">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/75 backdrop-blur-lg backdrop-saturate-150">
+        <div
+          className={cn(
+            'mx-auto flex h-14 items-center justify-between gap-2 px-4',
+            wide ? 'max-w-6xl sm:px-6' : 'max-w-3xl',
+          )}
+        >
           <Logo />
           <div className="flex items-center gap-1">
             <ThemeToggle />
@@ -51,7 +58,7 @@ export function Shell() {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+      <main className={cn('w-full flex-1', !wide && 'mx-auto max-w-3xl px-4 py-8')}>
         <Outlet />
       </main>
       <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
