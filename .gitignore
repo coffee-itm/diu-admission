@@ -13,3 +13,6 @@ backups
 *.tsbuildinfo
 load/tokens.json
 dist-ssr
+
+# Responsive audit screenshots (R-066): the report is committed, the images are not
+docs/design/audit/screenshots

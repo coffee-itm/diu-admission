@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test:e2e": "playwright test",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "audit:responsive": "playwright test -c audit/playwright.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

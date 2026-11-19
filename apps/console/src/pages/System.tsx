@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CheckCircle2, ShieldCheck, XCircle } from 'lucide-react'
 import {
@@ -32,6 +33,10 @@ import {
   TabsContent,
   Checkbox,
   Spinner,
+  Breadcrumbs,
+  Progress,
+  ResponsiveTable,
+  Stepper,
 } from '@diu/ui'
 import { api } from '../lib/api'
 import { fmtDateTime, human } from '../lib/format'
@@ -590,6 +595,87 @@ export function Gallery() {
       </Card>
       <Skeleton className="h-10" />
       <Button onClick={() => toast.success('Toast!')}>Show toast</Button>
+      <GalleryNavigation />
+    </div>
+  )
+}
+
+const galleryRows = [
+  { id: '1', name: 'Rahima Khatun', program: 'Computer Science', score: 91 },
+  { id: '2', name: 'Karim Uddin', program: 'Software Engineering', score: 78 },
+  { id: '3', name: 'Nusrat Jahan', program: 'Business Administration', score: 64 },
+]
+
+/** R-066 additions: Stepper, Breadcrumbs, Progress, ResponsiveTable. Narrow the window to see the table become cards. */
+function GalleryNavigation() {
+  const steps = [
+    { id: 'account', label: 'Account' },
+    { id: 'academics', label: 'Academics' },
+    { id: 'program', label: 'Program' },
+  ]
+  return (
+    <div className="grid gap-6">
+      <Card>
+        <CardHeader
+          title="Stepper"
+          description="One step is current (aria-current). Labels of other steps collapse on phones."
+        />
+        <CardBody className="grid gap-5">
+          {[0, 1, 2, 3].map((c) => (
+            <Stepper key={c} steps={steps} current={c} label={`Sign-up progress, step ${c + 1}`} />
+          ))}
+        </CardBody>
+      </Card>
+      <Card>
+        <CardHeader title="Breadcrumbs" description="The last item is the current page and never a link." />
+        <CardBody>
+          <Breadcrumbs
+            items={[
+              { label: 'Exams', href: '/exams' },
+              { label: 'Spring 2026 admission test', href: '/exams' },
+              { label: 'Edit' },
+            ]}
+            renderLink={(item, cls) => (
+              <Link to={item.href ?? '/'} className={cls}>
+                {item.label}
+              </Link>
+            )}
+          />
+        </CardBody>
+      </Card>
+      <Card>
+        <CardHeader title="Progress" description="Determinate; clamped to 0-100; no animation under reduced motion." />
+        <CardBody className="grid gap-4">
+          {[0, 35, 100].map((v) => (
+            <div key={v} className="grid gap-1">
+              <p className="text-xs text-muted-foreground tabular-nums">{v}%</p>
+              <Progress value={v} label={`Example progress ${v}%`} />
+            </div>
+          ))}
+        </CardBody>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Responsive table"
+          description="Table from the sm breakpoint up (sticky first column), card list below."
+        />
+        <CardBody>
+          <ResponsiveTable
+            caption="Example results"
+            rows={galleryRows}
+            rowKey={(r) => r.id}
+            columns={[
+              { key: 'name', header: 'Candidate', cell: (r) => r.name },
+              { key: 'program', header: 'Program', cell: (r) => r.program },
+              {
+                key: 'score',
+                header: 'Score',
+                cell: (r) => <Badge tone={r.score >= 70 ? 'success' : 'warning'}>{r.score}</Badge>,
+              },
+            ]}
+          />
+        </CardBody>
+      </Card>
     </div>
   )
 }

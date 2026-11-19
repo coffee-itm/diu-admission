@@ -1,6 +1,17 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { CANDIDATE, CONSOLE, consoleLogin, createAdminCli, uniq } from '../utils'
+import {
+  CANDIDATE,
+  CONSOLE,
+  consoleLogin,
+  createAdminCli,
+  openSlotNow,
+  publishExam,
+  signUpCandidate,
+  sql,
+  staffApi,
+  uniq,
+} from '../utils'
 
 // Every screen must work at phone / tablet / desktop widths (§15.5): no horizontal page scroll, no critical a11y issues.
 const noHorizontalScroll = (page: Page) =>
@@ -46,4 +57,71 @@ test('console pages fit the screen', async ({ page }) => {
     expect(await noHorizontalScroll(page), path).toBe(true)
     expect(await critical(page), path).toEqual([])
   }
+})
+
+// R-066: the four phone/tablet widths of the redesign audit. Sets its own viewport, so it runs once (desktop project).
+const WIDTHS = [360, 390, 430, 768]
+const fitsAtEveryWidth = async (page: Page, label: string, revisit?: () => Promise<void>) => {
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 })
+    await revisit?.()
+    await page.locator('main').waitFor()
+    expect(await noHorizontalScroll(page), `${label} @${width}px`).toBe(true)
+  }
+}
+
+test('every candidate route fits at 360 / 390 / 430 / 768', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sets its own viewports')
+  const admin = uniq('admin')
+  createAdminCli(admin)
+  const { api, token } = await staffApi(admin)
+  const { examId, slotId } = await publishExam(api, token)
+
+  for (const path of ['/', '/login', '/signup', '/verify', '/forgot', '/reset'])
+    await fitsAtEveryWidth(page, path, () => page.goto(`${CANDIDATE}${path}`).then(() => undefined))
+
+  await signUpCandidate(page)
+  await page.getByTestId('dash-name').waitFor()
+  await fitsAtEveryWidth(page, '/dashboard', () => page.reload().then(() => undefined))
+
+  // Register for the slot, open it, and stop on the pre-check.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await sql`update app.exam_slots set start_at = now() + interval '2 minutes' where id = ${slotId}`
+  await page.reload()
+  const card = page.getByTestId(`exam-${examId}`)
+  await card.getByTestId('slot-select').selectOption(slotId)
+  await card.getByTestId('register-slot').click()
+  await expect(card.getByText('Registered', { exact: true })).toBeVisible()
+  await openSlotNow(slotId)
+  await page.reload()
+  await page.getByTestId(`exam-${examId}`).getByTestId('start-exam').click()
+  await page.getByTestId('declaration').waitFor()
+  const precheckUrl = page.url()
+  await fitsAtEveryWidth(page, '/exam/:id/precheck', () => page.reload().then(() => undefined))
+
+  // No session yet: these render their "nothing here" states.
+  for (const path of ['/submitted', '/result'])
+    await fitsAtEveryWidth(page, path, () => page.goto(`${CANDIDATE}${path}`).then(() => undefined))
+
+  // The exam screen, started at 360 px; widening afterwards keeps the same session. Last: it leaves an active session.
+  await page.goto(precheckUrl)
+  await page.setViewportSize({ width: WIDTHS[0]!, height: 900 })
+  await page.getByTestId('declaration').check()
+  await page.getByTestId('begin-exam').click()
+  await expect(page.getByTestId('q-stem')).toBeVisible()
+  for (const width of WIDTHS) {
+    // The exam screen goes fullscreen, and a fullscreen window cannot be resized: leave it first.
+    await page.evaluate(() => document.fullscreenElement && document.exitFullscreen())
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId('exam-screen')).toBeVisible()
+    expect(await noHorizontalScroll(page), `/exam/:id @${width}px`).toBe(true)
+  }
+})
+
+test('console home fits at 360 / 390 / 430 / 768', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sets its own viewports')
+  const admin = uniq('admin')
+  createAdminCli(admin)
+  await consoleLogin(page, admin)
+  await fitsAtEveryWidth(page, 'console /', () => page.goto(`${CONSOLE}/`).then(() => undefined))
 })

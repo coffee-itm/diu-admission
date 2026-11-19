@@ -19,11 +19,11 @@
   --brand-navy: var(--p-diu-navy-900);
   --brand-green: var(--p-diu-green-600);
   --on-brand: var(--p-slate-0);
-  --success: var(--p-green-600);
+  --success: var(--p-green-700);
   --success-soft: var(--p-green-50);
-  --warning: var(--p-amber-600);
+  --warning: var(--p-amber-700);
   --warning-soft: var(--p-amber-50);
-  --danger: var(--p-red-600);
+  --danger: var(--p-red-700);
   --danger-soft: var(--p-red-50);
   --danger-foreground: var(--p-slate-0);
   --ring: var(--p-diu-blue-600);
