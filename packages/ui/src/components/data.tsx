@@ -63,7 +63,7 @@ export function ResponsiveTable<T>({
   return (
     <div className={className}>
       <div className="hidden sm:block">
-        <Table>
+        <Table label={caption}>
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <THead>
             <TR>

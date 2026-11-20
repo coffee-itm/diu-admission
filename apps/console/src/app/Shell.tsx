@@ -56,8 +56,19 @@ function Brand({ compact }: { compact?: boolean }) {
   )
 }
 
-/** Grouped, role-filtered navigation. `collapsed` is the desktop icon rail; the drawer is always expanded. */
-function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+/**
+ * Grouped, role-filtered navigation. `collapsed` is the desktop icon rail; the drawer is always expanded. The desktop
+ * aside stays in the DOM (CSS-hidden) below `lg`, so the drawer copy takes its own id prefix to keep ids unique.
+ */
+function Sidebar({
+  collapsed = false,
+  onNavigate,
+  idPrefix = 'nav',
+}: {
+  collapsed?: boolean
+  onNavigate?: () => void
+  idPrefix?: string
+}) {
   const can = useCan()
   const sections = visibleSections(can)
   return (
@@ -81,7 +92,7 @@ function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNav
               onClick={onNavigate}
               viewTransition
               title={collapsed ? n.label : undefined}
-              id={`nav-${n.to.slice(1) || 'home'}`}
+              id={`${idPrefix}-${n.to.slice(1) || 'home'}`}
               className={({ isActive }) =>
                 cn(
                   'relative flex items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors motion-reduce:transition-none',
@@ -229,7 +240,7 @@ export function Shell() {
             document.getElementById('open-menu')?.focus()
           }}
         >
-          <Sidebar onNavigate={() => setMenu(false)} />
+          <Sidebar onNavigate={() => setMenu(false)} idPrefix="drawer-nav" />
           <div className="mt-auto rounded-md bg-surface-sunken p-3 text-xs">
             <p className="truncate font-medium">{user?.name}</p>
             <p className="text-muted-foreground">{ROLE_LABEL[user?.role ?? '']}</p>

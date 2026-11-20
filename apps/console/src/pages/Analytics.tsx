@@ -235,7 +235,7 @@ export function Analytics() {
             </Card>
             <Card>
               <CardHeader title="Programs" />
-              <Table>
+              <Table label="Programs">
                 <THead>
                   <TR>
                     <TH>Program</TH>
@@ -261,7 +261,7 @@ export function Analytics() {
           </div>
           <Card>
             <CardHeader title="Question statistics" description="Lowest % correct first — candidates for revision." />
-            <Table>
+            <Table label="Question statistics">
               <THead>
                 <TR>
                   <TH>Question</TH>

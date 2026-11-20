@@ -98,7 +98,7 @@ export function Settings() {
               )}
             </Field>
             <div className="flex items-center gap-2 text-sm">
-              Theme <ThemeToggle />
+              Theme <ThemeToggle id="settings-theme-toggle" />
             </div>
             <Button
               className="justify-self-end"
@@ -441,7 +441,7 @@ export function Health() {
     refetchInterval: 10_000,
   })
   if (q.isLoading) return <Skeleton className="h-64" />
-  if (q.error) return <ErrorBox error={q.error} />
+  if (q.error) return <ErrorBox error={q.error} retry={q.refetch} />
   const h = q.data!
   return (
     <div>
@@ -491,7 +491,7 @@ export function Gallery() {
         description="Switch theme with the toggle and style below."
         actions={
           <>
-            <ThemeToggle />
+            <ThemeToggle id="gallery-theme-toggle" />
             <Select
               className="w-full min-w-0 sm:w-auto"
               defaultValue={getThemeStyle()}
@@ -571,7 +571,7 @@ export function Gallery() {
       </div>
       <EmptyState title="Empty state">With a short explanation.</EmptyState>
       <Card>
-        <Table>
+        <Table label="Example table">
           <THead>
             <TR>
               <TH>Column</TH>

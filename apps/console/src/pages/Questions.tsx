@@ -213,9 +213,9 @@ export function QuestionList() {
                   <>
                     <Link
                       to={`/questions/${q.id}`}
-                      className="line-clamp-2 font-medium hover:text-primary inline-flex min-h-11 items-center"
+                      className="inline-flex min-h-11 items-center font-medium hover:text-primary"
                     >
-                      {q.stem}
+                      <span className="line-clamp-2">{q.stem}</span>
                     </Link>
                     {q.version > 1 ? <span className="text-xs text-muted-foreground"> v{q.version}</span> : null}
                   </>
@@ -923,7 +923,7 @@ export function ReviewQueue() {
             <EmptyState title="Nothing to review">You're all caught up.</EmptyState>
           </div>
         ) : (
-          <Table>
+          <Table label="Review queue">
             <THead>
               <TR>
                 <TH className="w-8">

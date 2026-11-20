@@ -57,7 +57,16 @@ test('sign-up fits at every step from 360 to 768 px', async ({ page }) => {
   await stepCheck('/signup step 3')
 })
 
-test('console pages fit the screen', async ({ page }) => {
+// R-070: axe only. The overflow half of this test ran under Pixel 5 emulation, whose mobile viewport meta hides
+// overflow the R-066 audit measured; 'every console route fits at 360 / 390 / 430 / 768' (resize-based) covers it.
+const seriousOrWorse = async (page: Page) =>
+  (
+    await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+  ).violations
+    .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+    .map((v) => `${v.id}: ${v.nodes[0]?.html}`)
+
+test('console pages have no serious or critical accessibility violations', async ({ page }) => {
   const admin = uniq('admin')
   createAdminCli(admin)
   await consoleLogin(page, admin)
@@ -81,8 +90,7 @@ test('console pages fit the screen', async ({ page }) => {
     await page.goto(`${CONSOLE}${path}`)
     await page.locator('main').waitFor()
     await page.waitForLoadState('networkidle')
-    expect(await noHorizontalScroll(page), path).toBe(true)
-    expect(await critical(page), path).toEqual([])
+    expect(await seriousOrWorse(page), path).toEqual([])
   }
 })
 
@@ -268,7 +276,7 @@ test('console drawer opens on a phone, navigates and closes', async ({ page }) =
   await menu.click()
   const drawer = page.getByRole('dialog')
   await expect(drawer.getByRole('heading', { name: 'Operations', level: 2 })).toBeVisible()
-  await drawer.locator('#nav-exams').click()
+  await drawer.locator('#drawer-nav-exams').click()
   await expect(drawer).toBeHidden()
   await expect(page).toHaveURL(/\/exams$/)
   expect(await noHorizontalScroll(page)).toBe(true)

@@ -463,7 +463,7 @@ export function Signup() {
         </div>
         <p className="text-center text-sm text-muted-foreground">
           Already registered?{' '}
-          <Link to="/login" id="link-login" className="text-primary hover:underline" viewTransition>
+          <Link to="/login" id="link-login" className="text-primary underline underline-offset-2" viewTransition>
             Sign in
           </Link>
         </p>

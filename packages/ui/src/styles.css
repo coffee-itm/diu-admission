@@ -83,6 +83,16 @@
   }
 }
 
+/* View-transition pseudo-elements (R-070): a `(root)` rule outranks `(*)` in specificity, so an app's own
+   `::view-transition-old(root)` animation kept running under reduced motion. `!important` wins over any of them. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 @keyframes diu-pulse {
   50% {
     opacity: 0.55;

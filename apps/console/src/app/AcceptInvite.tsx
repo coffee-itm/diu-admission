@@ -13,6 +13,7 @@ export function AcceptInvite() {
     queryKey: ['invite', token],
     queryFn: () => api.get<{ email: string; name: string; role: string }>(`/invitations/${token}`),
     retry: false,
+    enabled: !!token,
   })
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
@@ -23,7 +24,11 @@ export function AcceptInvite() {
     <div className="grid min-h-dvh place-items-center p-4">
       <Card className="w-full max-w-sm p-6 sm:p-8">
         <h1 className="text-lg font-semibold">Accept your invitation</h1>
-        {inv.isLoading ? (
+        {!token ? (
+          <Alert className="mt-4" tone="danger">
+            This invitation link is incomplete. Open the link from your invitation email.
+          </Alert>
+        ) : inv.isLoading ? (
           <Skeleton className="mt-4 h-32" />
         ) : inv.error ? (
           <Alert className="mt-4" tone="danger">

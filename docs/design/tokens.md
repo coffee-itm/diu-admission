@@ -35,7 +35,7 @@ Brand colours: navy `#002652`, royal blue `#034EA2`, green `#22A139` (daffodilva
 
 `packages/ui/src/tokens/contrast.test.ts` parses the CSS above, resolves the cascade for every style and mode (modern, institutional x light, dark) and computes WCAG contrast for each pair the components use. It runs in `pnpm test` and fails below **4.5 : 1** for text pairs (3 : 1 for the focus ring and the decorative green on navy). Pairs: foreground and muted-foreground on every surface; primary-foreground on primary and primary-hover; primary, accent on background and surface; every `*-soft-foreground` / status colour on its soft fill and on surface; danger-foreground on danger; on-brand on brand-navy.
 
-R-066 found that the light-mode status text failed it (success 3.2, warning 3.2, danger on danger-soft 4.4 : 1). `success`, `warning` and `danger` now use new `--p-green-700`, `--p-amber-700`, `--p-red-700` (still the same hues, darker). The `-600` primitives are unused and may be deleted.
+R-066 found that the light-mode status text failed it (success 3.2, warning 3.2, danger on danger-soft 4.4 : 1). `success`, `warning` and `danger` now use new `--p-green-700`, `--p-amber-700`, `--p-red-700` (still the same hues, darker). The unused `-600` primitives (blue, teal, green, amber, red) were deleted in R-070; `slate-600`, `diu-blue-600` and `diu-green-600` are in use.
 
 ## Type
 
@@ -65,7 +65,7 @@ Two tokens only: `shadow-card` (1 px hairline lift, none in institutional) and `
 
 ## Motion
 
-Durations `--p-duration-fast` 150 ms (colour, hover), `--p-duration` 200 ms (enter, fade, progress), `--p-duration-slow` 250 ms (sheets). Utilities `animate-in`, `animate-fade`, `animate-slide`, `animate-pulse-soft`. CSS only, no motion library. `prefers-reduced-motion: reduce` caps every animation and transition to 0.01 ms (global in `styles.css`), and `[data-low-bandwidth='true']` removes them. New components add `motion-reduce:transition-none` where they transition a property themselves. The exam screen gets no new motion (rebuild plan §15.1).
+Durations `--p-duration-fast` 150 ms (colour, hover), `--p-duration` 200 ms (enter, fade, progress), `--p-duration-slow` 250 ms (sheets). Utilities `animate-in`, `animate-fade`, `animate-slide`, `animate-pulse-soft`. CSS only, no motion library. `prefers-reduced-motion: reduce` caps every animation and transition to 0.01 ms (global in `styles.css`), and `[data-low-bandwidth='true']` removes them. New components add `motion-reduce:transition-none` where they transition a property themselves. The exam screen gets no new motion (rebuild plan §15.1). Route view transitions are named pseudo-elements (`::view-transition-old(root)`), which outrank a `(*)` selector in specificity, so `packages/ui/src/styles.css` switches them off with `animation: none !important` under reduced motion (R-070; an E2E case in `e2e/tests/a11y.spec.ts` guards it).
 
 ## Breakpoints
 

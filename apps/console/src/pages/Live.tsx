@@ -123,7 +123,7 @@ export function Live() {
       ) : q.isLoading ? (
         <Skeleton className="h-64" />
       ) : q.error ? (
-        <ErrorBox error={q.error} />
+        <ErrorBox error={q.error} retry={q.refetch} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="live-counters">
@@ -164,7 +164,7 @@ export function Live() {
                   <option value="low">Low</option>
                 </Select>
               </div>
-              <Table>
+              <Table label="Live sessions">
                 <THead>
                   <TR>
                     <TH>Candidate</TH>

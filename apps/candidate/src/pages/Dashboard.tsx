@@ -221,7 +221,7 @@ function ExamCard({ exam, verified }: { exam: CandidateExam; verified: boolean }
             title="Your result is published"
             action={
               <Button asChild size="sm">
-                <Link to={`/result?exam=${exam.id}`} id="view-result" data-testid="view-result">
+                <Link to={`/result?exam=${exam.id}`} data-testid="view-result">
                   <Trophy /> View result
                 </Link>
               </Button>
@@ -258,7 +258,6 @@ function ExamCard({ exam, verified }: { exam: CandidateExam; verified: boolean }
               onClick={() => reg.mutate()}
               loading={reg.isPending}
               disabled={!verified || !slotId || slotId === exam.registration?.slotId}
-              id="register-slot"
               data-testid="register-slot"
             >
               {exam.registration ? 'Change slot' : 'Register'}
@@ -287,7 +286,6 @@ function ExamCard({ exam, verified }: { exam: CandidateExam; verified: boolean }
               size="lg"
               disabled={!slotOpen}
               onClick={() => navigate(`/exam/${exam.id}/precheck`)}
-              id="start-exam"
               data-testid="start-exam"
             >
               <PlayCircle /> {exam.session?.status === 'active' ? 'Resume exam' : 'Start exam'}

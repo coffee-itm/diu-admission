@@ -240,8 +240,8 @@ export function IntegrityDetail() {
           The event history for this session may have been altered.
         </Alert>
       ) : null}
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid min-w-0 grid-cols-1 gap-6">
           <Card>
             <CardHeader
               title="Time per question"
@@ -270,17 +270,17 @@ export function IntegrityDetail() {
               title="Event timeline"
               description={`${d.events.length} events · hash chain ${d.chainOk ? 'verified' : 'BROKEN'}`}
             />
-            <CardBody className="max-h-[28rem] overflow-auto">
+            <CardBody className="max-h-[28rem] overflow-auto" tabIndex={0} role="region" aria-label="Event timeline">
               <ol className="grid gap-1 text-sm" data-testid="timeline">
                 {d.events.map((e) => (
                   <li
                     key={e.id}
-                    className="grid grid-cols-[6rem_1fr] gap-3 border-b border-border py-1.5 last:border-0"
+                    className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 border-b border-border py-1.5 last:border-0"
                   >
                     <span className="font-mono text-xs text-muted-foreground">
                       {new Date(e.serverTs).toLocaleTimeString()}
                     </span>
-                    <span>
+                    <span className="break-words">
                       <Badge
                         tone={e.payload.action === 'terminate' ? 'danger' : e.payload.action ? 'warning' : 'neutral'}
                       >
@@ -300,7 +300,7 @@ export function IntegrityDetail() {
           </Card>
           <Card>
             <CardHeader title="Disconnections" />
-            <Table>
+            <Table label="Disconnections">
               <THead>
                 <TR>
                   <TH>Offline</TH>
@@ -333,7 +333,7 @@ export function IntegrityDetail() {
             </Table>
           </Card>
         </div>
-        <div className="grid content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <IntegrityExtras sessionId={d.sessionId} initial={d.aiExplanation} snapshots={d.snapshots} />
           <Card>
             <CardHeader title="Session" />
@@ -345,7 +345,7 @@ export function IntegrityDetail() {
                 <span className="text-muted-foreground">Ended</span> {fmtDateTime(d.submittedAt)}
               </p>
               {d.terminatedReason ? (
-                <p>
+                <p className="break-words">
                   <span className="text-muted-foreground">Reason</span> {d.terminatedReason}
                 </p>
               ) : null}

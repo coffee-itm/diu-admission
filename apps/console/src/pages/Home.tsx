@@ -182,7 +182,7 @@ export function Home() {
                     ) : null}
                     {can('results.view') ? (
                       <Button asChild size="sm" variant="ghost">
-                        <Link to={`/results?exam=${e.id}`}>
+                        <Link to={`/results?exam=${e.id}`} aria-label={`Results for ${e.title}`}>
                           <Trophy />
                         </Link>
                       </Button>

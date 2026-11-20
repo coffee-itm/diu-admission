@@ -373,7 +373,7 @@ export function ExamBuilder() {
               <p className="text-sm text-muted-foreground">
                 {total} questions in total. The difficulty mix must add up to each section's count.
               </p>
-              <Table>
+              <Table label="Section difficulty mix">
                 <THead>
                   <TR>
                     <TH>Section</TH>
@@ -878,7 +878,7 @@ export function ExamDetail() {
         </TabsList>
         <TabsContent value="slots" className="mt-4 grid grid-cols-1 gap-4">
           <Card>
-            <Table>
+            <Table label="Exam slots">
               <THead>
                 <TR>
                   <TH>Starts</TH>
@@ -1098,7 +1098,7 @@ function Seats({ exam }: { exam: ExamRow }) {
         ) : null}
         <span className="ml-auto text-sm text-muted-foreground">{q.data?.length ?? 0} registered</span>
       </div>
-      <Table>
+      <Table label="Registered candidates">
         <THead>
           <TR>
             <TH>Seat</TH>

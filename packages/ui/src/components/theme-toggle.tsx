@@ -7,7 +7,7 @@ const next: Record<ThemeMode, ThemeMode> = { light: 'dark', dark: 'system', syst
 const label: Record<ThemeMode, string> = { light: 'Light theme', dark: 'Dark theme', system: 'System theme' }
 
 /** Cycles light → dark → system (D12). */
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({ className, id = 'theme-toggle' }: { className?: string; id?: string }) {
   // The server snapshot ('system') is used while hydrating the prerendered page, then the stored mode takes over.
   const mode = useSyncExternalStore(subscribeThemeMode, getThemeMode, (): ThemeMode => 'system')
   const Icon = mode === 'light' ? Sun : mode === 'dark' ? Moon : Monitor
@@ -16,8 +16,8 @@ export function ThemeToggle({ className }: { className?: string }) {
       variant="ghost"
       size="icon"
       className={className}
-      id="theme-toggle"
-      data-testid="theme-toggle"
+      id={id}
+      data-testid={id}
       aria-label={`${label[mode]} (click to change)`}
       title={label[mode]}
       onClick={() => {

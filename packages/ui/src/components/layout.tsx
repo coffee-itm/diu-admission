@@ -1,6 +1,13 @@
 import { Dialog as D, Tabs as T } from 'radix-ui'
 import { X } from 'lucide-react'
-import type { ComponentProps, HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react'
+import {
+  useState,
+  type ComponentProps,
+  type HTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from 'react'
 import { cn } from '../cn'
 
 export function Card({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
@@ -161,9 +168,24 @@ export function TabsTrigger({ className, ...p }: ComponentProps<typeof T.Trigger
 export const TabsContent = T.Content
 
 // Table
-export function Table({ className, ...p }: HTMLAttributes<HTMLTableElement>) {
+/** `label` names the scroll region when the table overflows (default "Scrollable table"); give each table its own. */
+export function Table({ className, label, ...p }: HTMLAttributes<HTMLTableElement> & { label?: string }) {
+  // A region that scrolls sideways must be reachable by keyboard (WCAG 2.1.1): it takes focus only while it overflows.
+  const [scrolls, setScrolls] = useState(false)
   return (
-    <div className="w-full overflow-x-auto">
+    <div
+      ref={(el) => {
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1)
+        const ro = new ResizeObserver(check)
+        ro.observe(el)
+        if (el.firstElementChild) ro.observe(el.firstElementChild)
+        check()
+        return () => ro.disconnect()
+      }}
+      className="w-full overflow-x-auto"
+      {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': label ?? 'Scrollable table' } : {})}
+    >
       <table className={cn('w-full caption-bottom text-sm', className)} {...p} />
     </div>
   )

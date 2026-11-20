@@ -504,7 +504,7 @@ export function AskData() {
                 <EmptyState title="No rows" />
               </div>
             ) : (
-              <Table>
+              <Table label="Query result">
                 <THead>
                   <TR>
                     {r.columns.map((c) => (

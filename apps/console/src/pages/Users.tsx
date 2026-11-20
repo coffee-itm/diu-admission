@@ -169,7 +169,7 @@ export function Users() {
       {invites.data?.length ? (
         <Card className="mt-6">
           <CardHeader title="Pending invitations" />
-          <Table>
+          <Table label="Pending invitations">
             <THead>
               <TR>
                 <TH>Email</TH>
