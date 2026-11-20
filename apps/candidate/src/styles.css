@@ -95,7 +95,7 @@
   }
 }
 
-/* Count-up: the number is a CSS counter driven by a view() timeline (see .lp-num below). */
+/* Count-up: the number is a CSS counter animated over time on load (see .lp-num below). */
 @property --n {
   syntax: '<integer>';
   inherits: false;
@@ -215,9 +215,8 @@
   }
   @supports (animation-timeline: view()) {
     .lp-num {
-      animation: lp-count linear both;
-      animation-timeline: view();
-      animation-range: entry 20% cover 35%;
+      /* Time-based, not scroll-based: a scroll-tied count shows wrong figures whenever the band is only partly visible. */
+      animation: lp-count 1.4s cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
     }
     .lp-num-fallback {
       display: none;

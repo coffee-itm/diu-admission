@@ -16,3 +16,6 @@ dist-ssr
 
 # Responsive audit screenshots (R-066): the report is committed, the images are not
 docs/design/audit/screenshots
+
+# Local-only notes (demo credentials etc.), never committed
+*.local.md
