@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadConfig } from './config'
+import { allowedOrigins, loadConfig } from './config'
 
 const base = {
   NODE_ENV: 'test',
@@ -41,6 +41,34 @@ describe('config: TURNSTILE_VERIFY_URL (D-06d)', () => {
         TURNSTILE_VERIFY_URL: 'http://evil.example/verify',
       } as NodeJS.ProcessEnv),
     ).toThrow(/https/)
+  })
+})
+
+describe('config: cross-site deployment (Vercel + codespace)', () => {
+  const load = (extra: Record<string, string>) => loadConfig({ ...base, ...extra } as NodeJS.ProcessEnv)
+
+  it('parses extra CORS origins and rejects a malformed one', () => {
+    expect(load({ CORS_EXTRA_ORIGINS: 'https://a.example, https://b.example/' }).CORS_EXTRA_ORIGINS).toEqual([
+      'https://a.example',
+      'https://b.example/',
+    ])
+    expect(load({ CORS_EXTRA_ORIGINS: '' }).CORS_EXTRA_ORIGINS).toEqual([])
+    expect(() => load({ CORS_EXTRA_ORIGINS: 'not-a-url' })).toThrow(/CORS_EXTRA_ORIGINS/)
+  })
+
+  it('accepts SameSite=none for cross-site refresh cookies and defaults to strict', () => {
+    expect(load({}).COOKIE_SAME_SITE).toBe('strict')
+    expect(load({ COOKIE_SAME_SITE: 'none' }).COOKIE_SAME_SITE).toBe('none')
+    expect(() => load({ COOKIE_SAME_SITE: 'sometimes' })).toThrow(/COOKIE_SAME_SITE/)
+  })
+
+  it('normalises origins (a console path still matches the browser Origin header) and dedupes', () => {
+    const c = load({
+      APP_ORIGIN_CANDIDATE: 'https://app.example/',
+      APP_ORIGIN_CONSOLE: 'https://app.example/console',
+      CORS_EXTRA_ORIGINS: 'https://preview-1.vercel.app, https://app.example',
+    })
+    expect(allowedOrigins(c)).toEqual(['https://app.example', 'https://preview-1.vercel.app'])
   })
 })
 

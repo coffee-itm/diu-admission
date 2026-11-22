@@ -15,6 +15,7 @@ import {
 } from 'fastify-type-provider-zod'
 import { v7 as uuidv7 } from 'uuid'
 import pkg from '../package.json' with { type: 'json' }
+import { allowedOrigins } from './config'
 import type { Ctx } from './core/context'
 import authPlugin from './plugins/auth'
 import errorsPlugin from './plugins/errors'
@@ -128,7 +129,7 @@ export async function buildApp(
     hsts: ctx.config.isProd ? { maxAge: 63072000, includeSubDomains: true, preload: true } : false,
   })
   await app.register(cors, {
-    origin: [ctx.config.APP_ORIGIN_CANDIDATE, ctx.config.APP_ORIGIN_CONSOLE],
+    origin: allowedOrigins(ctx.config),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: [

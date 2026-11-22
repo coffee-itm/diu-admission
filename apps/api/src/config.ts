@@ -13,6 +13,27 @@ const schema = z.object({
   APP_ORIGIN_CANDIDATE: z.url().default('http://localhost:5173'),
   APP_ORIGIN_CONSOLE: z.url().default('http://localhost:5174'),
   API_ORIGIN: z.url().default('http://localhost:3000'),
+  /**
+   * Additional browser origins allowed by CORS + the WebSocket origin check (comma separated).
+   * Vercel preview deployments get a new hostname per commit: add the preview origin here, or use the
+   * stable production domains. Origins are normalised to scheme + host + port.
+   */
+  CORS_EXTRA_ORIGINS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.url())),
+  /**
+   * Refresh-cookie SameSite policy. `strict` is right when the API and the SPAs share a site (Caddy path mode,
+   * subdomains of one registrable domain). `none` is required when the API is on a different site (Vercel +
+   * codespace) and always uses Secure; Safari/iOS may still block third-party cookies (see docs/runbooks/deploy.md).
+   */
+  COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('strict'),
   APP_ENCRYPTION_KEY: z
     .string()
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'APP_ENCRYPTION_KEY must be 32 bytes, base64'),
@@ -73,6 +94,24 @@ const schema = z.object({
 })
 
 export type Config = z.infer<typeof schema> & { isProd: boolean; isTest: boolean; encryptionKey: Buffer }
+
+/** Scheme + host + port, so a path in APP_ORIGIN_CONSOLE (`…/console`) still matches the browser Origin header. */
+export function originOf(url: string): string {
+  return new URL(url).origin
+}
+
+/** Every browser origin allowed to call the API (CORS + WebSocket upgrade), normalised and deduplicated. */
+export function allowedOrigins(
+  config: Pick<Config, 'APP_ORIGIN_CANDIDATE' | 'APP_ORIGIN_CONSOLE' | 'CORS_EXTRA_ORIGINS'>,
+): string[] {
+  return [
+    ...new Set([
+      originOf(config.APP_ORIGIN_CANDIDATE),
+      originOf(config.APP_ORIGIN_CONSOLE),
+      ...config.CORS_EXTRA_ORIGINS.map(originOf),
+    ]),
+  ]
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = schema.safeParse(env)

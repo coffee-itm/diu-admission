@@ -175,15 +175,20 @@ export async function issueTokens(
   reply.setCookie(cookieName(client), refresh, {
     httpOnly: true,
     secure: true,
-    sameSite: 'strict',
+    // Vercel frontends + codespace API are different sites → COOKIE_SAME_SITE=none in that topology.
+    sameSite: ctx.config.COOKIE_SAME_SITE,
     path: COOKIE_PATH,
     expires: expiresAt,
   })
   return { accessToken, expiresIn: ACCESS_TTL_SEC, user: await buildMe(ctx, user.id) }
 }
 
-export function clearRefreshCookie(req: FastifyRequest, reply: FastifyReply) {
-  reply.clearCookie(cookieName(clientApp(req)), { path: COOKIE_PATH, httpOnly: true, secure: true, sameSite: 'strict' })
+export function clearRefreshCookie(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  sameSite: 'strict' | 'lax' | 'none' = 'strict',
+) {
+  reply.clearCookie(cookieName(clientApp(req)), { path: COOKIE_PATH, httpOnly: true, secure: true, sameSite })
 }
 
 /**
@@ -198,7 +203,7 @@ export async function rotateRefresh(ctx: Ctx, req: FastifyRequest, reply: Fastif
     .from(refreshTokens)
     .where(eq(refreshTokens.tokenHash, sha256(raw)))
   if (!tok || tok.client !== client) {
-    clearRefreshCookie(req, reply)
+    clearRefreshCookie(req, reply, ctx.config.COOKIE_SAME_SITE)
     throw new AppError('UNAUTHENTICATED', 'Session expired')
   }
   if (tok.usedAt || tok.revokedAt) {
@@ -207,11 +212,11 @@ export async function rotateRefresh(ctx: Ctx, req: FastifyRequest, reply: Fastif
       .set({ revokedAt: new Date() })
       .where(and(eq(refreshTokens.familyId, tok.familyId), isNull(refreshTokens.revokedAt)))
     req.log.warn({ userId: tok.userId, familyId: tok.familyId }, 'refresh token reuse detected — family revoked')
-    clearRefreshCookie(req, reply)
+    clearRefreshCookie(req, reply, ctx.config.COOKIE_SAME_SITE)
     throw new AppError('UNAUTHENTICATED', 'Session expired')
   }
   if (tok.expiresAt < new Date()) {
-    clearRefreshCookie(req, reply)
+    clearRefreshCookie(req, reply, ctx.config.COOKIE_SAME_SITE)
     throw new AppError('UNAUTHENTICATED', 'Session expired')
   }
   const claimed = await ctx.db

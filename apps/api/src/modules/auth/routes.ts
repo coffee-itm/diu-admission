@@ -281,14 +281,14 @@ const routes: FastifyPluginAsyncZod = async (app) => {
           .set({ revokedAt: new Date() })
           .where(and(eq(refreshTokens.familyId, tok.familyId), isNull(refreshTokens.revokedAt)))
     }
-    clearRefreshCookie(req, reply)
+    clearRefreshCookie(req, reply, ctx.config.COOKIE_SAME_SITE)
     return ok({ ok: true })
   })
 
   // F-AUTH-08
   app.post('/auth/logout-all', { onRequest: app.authenticate }, async (req, reply) => {
     await revokeAllForUser(ctx, req.actor!.id)
-    clearRefreshCookie(req, reply)
+    clearRefreshCookie(req, reply, ctx.config.COOKIE_SAME_SITE)
     return ok({ ok: true })
   })
 

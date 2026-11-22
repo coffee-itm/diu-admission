@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authorize } from '@diu/domain'
 import { eq, sessions } from '@diu/db'
 import { signedEnvelope, wsHello, type ServerMessage } from '@diu/schemas'
+import { allowedOrigins } from '../../config'
 import { finalizeOrQueue, finalizeSession, getPendingFinal } from '../../core/finalize'
 import { K } from '../../core/keys'
 import { withSessionLock } from '../../core/sessionLock'
@@ -33,8 +34,8 @@ const send = (ws: WebSocket, m: ServerMessage) => ws.readyState === ws.OPEN && w
 
 const routes: FastifyPluginAsync = async (app) => {
   const ctx = app.ctx
-  const allowedOrigins = new Set([ctx.config.APP_ORIGIN_CANDIDATE, ctx.config.APP_ORIGIN_CONSOLE])
-  const originOk = (o: string | undefined) => !o || allowedOrigins.has(o) || !ctx.config.isProd
+  const origins = new Set(allowedOrigins(ctx.config))
+  const originOk = (o: string | undefined) => !o || origins.has(o) || !ctx.config.isProd
 
   // Exam channel (§10.3).
   app.get(

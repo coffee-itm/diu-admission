@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
-    "build": "vite build && vite build --ssr src/prerender.tsx --outDir dist-ssr && node scripts/prerender.mjs && node ../../infra/scripts/bundle-budget.mjs dist 184320",
+    "build": "vite build && vite build --ssr src/prerender.tsx --outDir dist-ssr && node scripts/prerender.mjs && node scripts/build-pwa.mjs && node ../../infra/scripts/bundle-budget.mjs dist 184320",
+    "pwa:icons": "node scripts/generate-icons.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@diu/config": "workspace:*",
     "@diu/schemas": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/vite": "4.1.16",
     "@testing-library/react": "16.3.0",
     "@types/react": "19.2.2",

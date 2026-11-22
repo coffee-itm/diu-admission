@@ -221,7 +221,8 @@ export class ExamChannel {
 
   private wsUrl() {
     if (this.o.wsUrl) return this.o.wsUrl
-    const base = import.meta.env.VITE_API_BASE as string | undefined
+    // VITE_WS_BASE: direct WS origin when HTTP goes through a same-origin proxy that cannot upgrade (Vercel rewrites).
+    const base = (import.meta.env.VITE_WS_BASE ?? import.meta.env.VITE_API_BASE) as string | undefined
     if (base?.startsWith('http')) return base.replace(/^http/, 'ws') + '/ws'
     return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base ?? '/v1'}/ws`
   }

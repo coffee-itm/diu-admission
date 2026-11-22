@@ -43,3 +43,10 @@ if (location.pathname === '/' && root.firstElementChild) {
 } else {
   createRoot(root).render(app)
 }
+
+// PWA (offline app shell). Production only: `vite dev` has no generated sw.js and HMR must not be intercepted.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch((err: unknown) => console.warn('service worker', err))
+  })
+}

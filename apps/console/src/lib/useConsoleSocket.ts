@@ -24,7 +24,7 @@ export function useConsoleSocket(examId: string | null, onAlert: (a: Alert) => v
     let ws: WebSocket | null = null
     let stop = false
     let timer: ReturnType<typeof setTimeout>
-    const base = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/v1'
+    const base = ((import.meta.env.VITE_WS_BASE ?? import.meta.env.VITE_API_BASE) as string | undefined) ?? '/v1'
     const url = base.startsWith('http')
       ? `${base.replace(/^http/, 'ws')}/ws/console`
       : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}/ws/console`
