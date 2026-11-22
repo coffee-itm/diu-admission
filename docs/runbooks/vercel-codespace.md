@@ -3,7 +3,7 @@
 ```
 browser ──https──> Vercel  candidate (PWA)  /v1/* ─rewrite─┐
                    Vercel  console          /v1/* ─rewrite─┤
-browser ──wss────────────────────────────────────────────> codespace :8080 (Caddy → api, worker, valkey)
+browser ──wss────────────────────────────────────────────> codespace :3000 (Caddy → api, worker, valkey)
                                                            └──> Supabase Postgres (Supavisor :6543)
 ```
 
@@ -22,10 +22,13 @@ Follow [supabase.md](supabase.md). Put the pooler URL in `DATABASE_URL` and the 
    APP_ORIGIN_CONSOLE=https://<console>.vercel.app
    CORS_EXTRA_ORIGINS=            # optional: extra preview origins, comma separated
    COOKIE_SAME_SITE=strict        # `none` only if you drop the Vercel /v1 rewrite and call the API cross-site
-   TRUST_PROXY=true
+   # TRUST_PROXY default is fine: Vercel rewrites append X-Forwarded-For; the public address wins
    ```
 2. `docker compose --profile prod up -d` (stop the local `postgres` service; the DB is Supabase).
-3. Ports panel → port **8080** → Visibility **Public**. URL: `https://$CODESPACE_NAME-8080.$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN`.
+3. The codespace only tunnels ports that were listening when it started, so bind Caddy to one of them:
+   `CADDY_SITE_BIND=0.0.0.0:3000` in `.env`, then `docker compose --profile dev up -d caddy`.
+   Ports panel → **3000** → Visibility **Public**. API base: `https://$CODESPACE_NAME-3000.$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN`.
+   (A new code port is not tunneled until the codespace is rebuilt/restarted; `gh codespace ports visibility <port>:public` 404s for it.)
 4. Codespace settings → idle timeout max (240 min) and disable auto-delete. **A stopped codespace = API down.**
    This is a staging-grade host: move to a VM (same compose file, [deploy.md](deploy.md)) before live exams.
 
@@ -33,10 +36,10 @@ Follow [supabase.md](supabase.md). Put the pooler URL in `DATABASE_URL` and the 
 
 | Project   | Root directory   | Env (build time)                                                                     |
 | --------- | ---------------- | ------------------------------------------------------------------------------------ |
-| candidate | `apps/candidate` | `VITE_WS_BASE=https://<codespace>-8080.app.github.dev/v1`, `VITE_TURNSTILE_SITE_KEY` |
+| candidate | `apps/candidate` | `VITE_WS_BASE=https://<codespace>-3000.app.github.dev/v1`, `VITE_TURNSTILE_SITE_KEY` |
 | console   | `apps/console`   | same                                                                                 |
 
-In both `vercel.json` files replace `REPLACE-WITH-CODESPACE-8080.app.github.dev` with the codespace host.
+In both `vercel.json` files replace `REPLACE-WITH-CODESPACE-3000.app.github.dev` with the codespace host.
 Leave `VITE_API_BASE` unset (defaults to `/v1`, i.e. the rewrite). Framework preset: Other (config is in `vercel.json`).
 CSP `connect-src` allows `*.app.github.dev`; narrow it to the exact host once stable.
 
