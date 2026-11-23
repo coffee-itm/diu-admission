@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DIU Admission — three-tier topology</title>
+    <style>
+      :root {
+        --mono: var(--font-mono);
+      }
+      h1 {
+        font-size: 17px;
+        margin: 0 0 2px;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        font-size: 12.5px;
+        color: var(--muted-foreground);
+        margin-bottom: 16px;
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+      }
+      .zone {
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--c, var(--border));
+        border-radius: var(--radius);
+        padding: 11px 13px;
+        background: var(--card);
+      }
+      .ztitle {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--muted-foreground);
+        margin-bottom: 9px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .tag {
+        font-family: var(--mono);
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--c, var(--muted-foreground));
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      .box {
+        flex: 1 1 0;
+        min-width: 140px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 8px 10px;
+        background: var(--background);
+      }
+      .box b {
+        display: block;
+        font-size: 12.5px;
+        margin-bottom: 3px;
+        color: var(--c, var(--foreground));
+      }
+      .box .n {
+        font-size: 11px;
+        color: var(--muted-foreground);
+        line-height: 1.45;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 11px;
+        background: var(--code-background);
+        padding: 1px 4px;
+        border-radius: 3px;
+        color: var(--foreground);
+      }
+      .arrow {
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--muted-foreground);
+        line-height: 1;
+        margin: -5px 0;
+      }
+      h2 {
+        font-size: 12px;
+        margin: 0 0 7px;
+        letter-spacing: 0.02em;
+      }
+      ul {
+        margin: 0;
+        padding-left: 17px;
+        font-size: 12px;
+        line-height: 1.65;
+        color: var(--muted-foreground);
+      }
+      ul b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .yes {
+        color: var(--chart-2);
+      }
+      .no {
+        color: var(--destructive);
+      }
+      @media (max-width: 620px) {
+        .two {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Three-tier topology — client · server · database</h1>
+    <div class="sub">
+      Your idea, named properly: tier 1 is <b>static files</b>, tier 2 is the <b>VPS</b>, tier 3 is <b>Supabase</b>.
+      Plus the two pieces that don't fit the three tiers.
+    </div>
+
+    <div class="grid">
+      <div class="zone" style="--c: var(--chart-6)">
+        <div class="ztitle">tier 1 — client (static files only)<span class="tag">vercel / cdn / caddy</span></div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-6)">
+            <b>candidate SPA</b>
+            <div class="n">exam.<i>domain</i> · Vite build → <code>dist/</code> · PWA service worker</div>
+          </div>
+          <div class="box" style="--c: var(--chart-6)">
+            <b>console SPA</b>
+            <div class="n">console.<i>domain</i> · staff app, same build output</div>
+          </div>
+        </div>
+        <div class="n" style="margin-top: 8px; font-size: 11px; color: var(--muted-foreground)">
+          No Node, no runtime, no secrets. <code>pnpm build</code> produces HTML/JS/CSS — that's the whole deploy.
+        </div>
+      </div>
+
+      <div class="arrow">▼ https + wss to <code>/v1</code> ▼</div>
+
+      <div class="zone" style="--c: var(--chart-1)">
+        <div class="ztitle">tier 2 — server (the VPS)<span class="tag">node 24 + systemd</span></div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-1)">
+            <b>diu-api</b>
+            <div class="n">Fastify · REST + WebSocket · ×2–3 on 3000/1/2</div>
+          </div>
+          <div class="box" style="--c: var(--chart-1)">
+            <b>diu-worker</b>
+            <div class="n">BullMQ jobs: email, release, maintenance</div>
+          </div>
+          <div class="box" style="--c: var(--chart-3)">
+            <b>caddy</b>
+            <div class="n">TLS + serves both SPAs + proxies <code>/v1</code></div>
+          </div>
+          <div class="box" style="--c: var(--chart-2)">
+            <b>valkey</b>
+            <div class="n"><b>required</b> — sessions, rate limits, queues, pub/sub</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="arrow">▼ postgres protocol :5432 / pooler :6543 ▼</div>
+
+      <div class="zone" style="--c: var(--chart-2)">
+        <div class="ztitle">tier 3 — database (managed)<span class="tag">supabase</span></div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-2)">
+            <b>Postgres + pgvector</b>
+            <div class="n">
+              pooler URL for the app, direct URL for migrations &amp; dumps. Backups, failover, patching: theirs.
+            </div>
+          </div>
+          <div class="box" style="--c: var(--chart-2)">
+            <b>R2 (object storage)</b>
+            <div class="n">question images + webcam snapshots, presigned uploads</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two">
+        <div class="zone" style="--c: var(--chart-5)">
+          <div class="ztitle">shared — fits no tier<span class="tag">build-time only</span></div>
+          <ul>
+            <li><code>shared/schemas</code> — Zod contracts: request + response shapes both sides agree on</li>
+            <li><code>shared/domain</code> — scoring, ranking, RBAC policy; pure functions</li>
+            <li><code>shared/config</code> — tsconfig presets</li>
+          </ul>
+          <div class="n" style="margin-top: 8px; font-size: 11px; color: var(--muted-foreground)">
+            These are <b>not deployed anywhere</b>. They're pnpm workspace packages consumed as source (<code
+              >".": "./src/index.ts"</code
+            >) and <b>inlined into the client bundle and the server build</b>. Each side compiles its own copy. No
+            service, no container, no host.
+          </div>
+        </div>
+
+        <div class="zone" style="--c: var(--chart-4)">
+          <div class="ztitle">dev-only — not in production<span class="tag">your laptop</span></div>
+          <ul>
+            <li><b>Mailpit</b> — fake SMTP inbox for test emails</li>
+            <li><b>versitygw</b> — local S3, stands in for R2</li>
+            <li><b>local Postgres</b> — stands in for Supabase</li>
+          </ul>
+          <div class="n" style="margin-top: 8px; font-size: 11px; color: var(--muted-foreground)">
+            Only these three exist purely because a laptop has no managed equivalents. Production deletes all three.
+          </div>
+        </div>
+      </div>
+
+      <div class="zone" style="--c: var(--chart-3)">
+        <div class="ztitle">is docker required?<span class="tag">no — nothing imports it</span></div>
+        <div class="two">
+          <div>
+            <h2 class="no">Not required for your setup</h2>
+            <ul>
+              <li>
+                Zero references to Docker in <code>client/</code>, <code>server/</code>, <code>shared/</code> source
+              </li>
+              <li>
+                Runtime is plain <code>node dist/server.js</code> — CMD in the Dockerfile, and what systemd would run
+              </li>
+              <li>Same for the worker: <code>node dist/index.js</code></li>
+              <li>Only <b>4</b> external capabilities: Postgres, Valkey, S3, SMTP — all reachable by URL</li>
+            </ul>
+          </div>
+          <div>
+            <h2>What Docker is actually doing for you</h2>
+            <ul>
+              <li>Pins Node 24 + system libs reproducibly</li>
+              <li><code>IMAGE_TAG=&lt;sha&gt;</code> → instant rollback</li>
+              <li>Trivy + SBOM scanning in CI</li>
+              <li>
+                <b>10-second local dev</b>: <code>compose --profile infra up</code> gives Postgres + Valkey + Mailpit +
+                S3
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="n" style="margin-top: 9px; font-size: 11.5px; color: var(--foreground)">
+          Verdict: dropping Docker in production is <b>fine and standard</b> — plenty of VPS deployments run exactly
+          this. Keeping it for <b>local dev</b> costs you nothing and saves real time. The usual split is: Docker on
+          your laptop, systemd on the VPS.
+        </div>
+      </div>
+
+      <div class="zone" style="--c: var(--chart-2)">
+        <div class="ztitle">the strongest reason to keep docker — local services<span class="tag">dev only</span></div>
+        <div class="n" style="font-size: 11.5px; color: var(--muted-foreground); line-height: 1.6">
+          Integration tests (~2 min) need <b>real</b> Postgres, Valkey and S3, not mocks.
+          <code>compose --profile infra up</code> gives all four in about ten seconds; wiring them by hand on each new
+          machine is the part that actually costs you time. Docker on your laptop, systemd on the VPS — that split gets
+          you both.
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

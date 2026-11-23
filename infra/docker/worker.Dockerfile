@@ -4,11 +4,10 @@ RUN corepack enable && apk add --no-cache libc6-compat
 WORKDIR /repo
 FROM base AS build
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
-COPY packages ./packages
-COPY apps/api ./apps/api
-COPY apps/worker ./apps/worker
+COPY shared ./shared
+COPY server ./server
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter "@diu/worker..."
-RUN pnpm --filter @diu/worker build && pnpm --filter @diu/worker deploy --prod --legacy /out && cp -r apps/worker/dist /out/dist
+RUN pnpm --filter @diu/worker build && pnpm --filter @diu/worker deploy --prod --legacy /out && cp -r server/worker/dist /out/dist
 FROM node:24-alpine
 ENV NODE_ENV=production
 # npm/npx/corepack/yarn are unused at runtime (node dist/...); their bundled deps fail the Trivy gate.

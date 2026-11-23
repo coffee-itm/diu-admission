@@ -5,14 +5,14 @@
 //   node scripts/env.mjs check   verify .env is complete and matches the passwords the compose `infra` services use
 //   node scripts/env.mjs fix     like check, but rewrites mismatched dev values in place (only localhost dev URLs)
 //
-// The compose services take their passwords from POSTGRES_PASSWORD / VALKEY_PASSWORD / S3_ACCESS_KEY_ID /
-// S3_SECRET_ACCESS_KEY in .env (with dev defaults). The host-side URLs (DATABASE_URL, VALKEY_URL, S3_*) must use the
-// same values, or `pnpm dev` can't reach them (the usual "valkey: false" in /v1/ready).
+// The compose services take their passwords from VALKEY_PASSWORD / S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY in .env
+// (with dev defaults). The host-side URLs (VALKEY_URL, S3_*) must use the same values, or `pnpm dev` can't reach
+// them (the usual "valkey: false" in /v1/ready). There is no local Postgres: Supabase is the only database (§8.6),
+// so DATABASE_URL / DATABASE_DIRECT_URL are checked for presence but never rewritten to a local default.
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { connect } from 'node:net'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ENV = join(root, '.env')
@@ -20,7 +20,6 @@ const EXAMPLE = join(root, '.env.example')
 
 // Defaults baked into compose.yaml (keep in sync with it).
 const COMPOSE = {
-  POSTGRES_PASSWORD: 'postgres',
   VALKEY_PASSWORD: 'valkey-dev-password',
   S3_ACCESS_KEY_ID: 'diu-dev-access',
   S3_SECRET_ACCESS_KEY: 'diu-dev-secret-key-change-me',
@@ -89,15 +88,6 @@ const withPassword = (u, pw) => {
   return url.toString().replace(/\/$/, '')
 }
 
-const reachable = (u) =>
-  new Promise((resolve) => {
-    const { hostname, port } = new URL(u)
-    const sock = connect({ host: hostname === 'localhost' ? '127.0.0.1' : hostname, port: Number(port || 5432) })
-    const done = (ok) => (sock.destroy(), resolve(ok))
-    sock.setTimeout(1000, () => done(false))
-    sock.once('connect', () => done(true)).once('error', () => done(false))
-  })
-
 async function check(env) {
   const problems = []
   const fixes = {}
@@ -112,14 +102,11 @@ async function check(env) {
   if (get('EMAIL_DRIVER') && !['smtp', 'console'].includes(get('EMAIL_DRIVER')))
     problems.push(`EMAIL_DRIVER=${get('EMAIL_DRIVER')} (allowed: smtp, console)`)
 
-  const pg = get('POSTGRES_PASSWORD') || COMPOSE.POSTGRES_PASSWORD
-  for (const k of ['DATABASE_URL', 'DATABASE_DIRECT_URL']) {
-    const u = get(k)
-    if (u && isLocal(u) && urlPassword(u) !== pg) {
-      problems.push(`${k} password does not match the compose postgres (POSTGRES_PASSWORD or its default)`)
-      fixes[k] = withPassword(u, pg)
-    }
-  }
+  // No local Postgres exists any more: DATABASE_URL / DATABASE_DIRECT_URL must be Supabase (checked as required
+  // keys at the top). A pointer at localhost is a leftover from the old compose `postgres` service.
+  for (const k of ['DATABASE_URL', 'DATABASE_DIRECT_URL'])
+    if (isLocal(get(k)))
+      problems.push(`${k} points at localhost, but Supabase is the only database (see docs/runbooks/supabase.md)`)
   const vk = get('VALKEY_PASSWORD') || COMPOSE.VALKEY_PASSWORD
   const vu = get('VALKEY_URL')
   if (vu && isLocal(vu) && urlPassword(vu) !== vk) {
@@ -147,12 +134,11 @@ async function check(env) {
         fixes[k] = COMPOSE[k]
       }
   }
-  // Failover-drill leftover: a local replica URL with nothing listening breaks `pnpm db:migrate` and the worker.
+  // A local replica URL with nothing listening breaks `pnpm db:migrate` and the worker. The compose replica service
+  // is gone (§8.6: Supabase only), so any localhost value here is a leftover — clear it.
   const ru = get('REPLICA_DATABASE_URL')
-  if (ru && isLocal(ru) && !(await reachable(ru))) {
-    problems.push(
-      'REPLICA_DATABASE_URL points at a local replica that is not running (start `--profile replica` or clear it)',
-    )
+  if (ru && isLocal(ru)) {
+    problems.push('REPLICA_DATABASE_URL points at localhost; there is no local replica any more (clearing it)')
     fixes.REPLICA_DATABASE_URL = ''
   }
   return { problems, fixes }

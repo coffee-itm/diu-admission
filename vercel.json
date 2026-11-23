@@ -1,0 +1,77 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "pnpm install --frozen-lockfile --filter '@diu/candidate...' --filter '@diu/console...'",
+  "buildCommand": "pnpm --filter @diu/candidate build && CONSOLE_BASE=/console/ pnpm --filter @diu/console build && rm -rf client/dist && cp -R client/candidate/dist client/dist && cp -R client/console/dist client/dist/console",
+  "outputDirectory": "client/dist",
+  "cleanUrls": false,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/v1/:path*", "destination": "https://diu-admission.abacusai.cloud/v1/:path*" },
+    { "source": "/console", "destination": "/console/index.html" },
+    { "source": "/console/:path*", "destination": "/console/index.html" },
+    { "source": "/((?!assets/|brand/|models/|mediapipe/|console/|v1/).*)", "destination": "/app.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    },
+    {
+      "source": "/((?!console|v1).*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: mediastream:; worker-src 'self' blob:; font-src 'self'; connect-src 'self' https://diu-admission.abacusai.cloud wss://diu-admission.abacusai.cloud https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types default"
+        },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=(), fullscreen=(self)" }
+      ]
+    },
+    {
+      "source": "/console",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' https://diu-admission.abacusai.cloud wss://diu-admission.abacusai.cloud https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+        },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    },
+    {
+      "source": "/console/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' https://diu-admission.abacusai.cloud wss://diu-admission.abacusai.cloud https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+        },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    },
+    {
+      "source": "/(sw.js|manifest.webmanifest|index.html|app.html)",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/console",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/console/((?!assets/).*)",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/console/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 -- direct connection) BEFORE the first migration. Replace the :'…' placeholders (psql -v) with strong passwords.
 --
 --   psql "$DATABASE_DIRECT_URL" -v app_owner_pw=… -v app_rw_pw=… -v ai_reader_pw=… -v replicator_pw=… \
---        -f packages/db/sql/supabase-hardening.sql
+--        -f server/db/sql/supabase-hardening.sql
 --
 -- After this script: run migrations as app_owner (DATABASE_DIRECT_URL), then run grants.sql as app_owner.
 
@@ -20,6 +20,15 @@ ALTER ROLE app_rw PASSWORD :'app_rw_pw';
 ALTER ROLE ai_reader PASSWORD :'ai_reader_pw';
 ALTER ROLE replicator PASSWORD :'replicator_pw';
 
+-- Supabase's `postgres` is NOT a superuser (it is `postgres` with CREATEROLE/CREATEDB + the new roles granted),
+-- so it can only ALTER SCHEMA ... OWNER TO a role it is a member of. Without this the next statement fails with
+-- "must be able to SET ROLE app_owner".
+GRANT app_owner, app_rw, ai_reader, replicator TO postgres;
+
+-- Migrations run as app_owner and Drizzle issues `CREATE SCHEMA IF NOT EXISTS app` first, so app_owner needs
+-- CREATE on the database itself (the schema already exists here, but Drizzle does not know that).
+GRANT CREATE, CONNECT ON DATABASE postgres TO app_owner, app_rw;
+
 ALTER SCHEMA app OWNER TO app_owner;
 GRANT USAGE ON SCHEMA app TO app_rw, ai_reader, replicator;
 GRANT USAGE ON SCHEMA extensions TO app_owner, app_rw;
@@ -32,3 +41,13 @@ ALTER ROLE app_rw SET statement_timeout = '30s';
 -- The Data API (PostgREST) must never see `app`: in the Supabase dashboard → Settings → API, remove every schema
 -- from "Exposed schemas" (or disable the Data API). Belt and braces:
 REVOKE ALL ON SCHEMA app FROM anon, authenticated;
+
+-- Logical replication publication (§9 layer 2). It must be created here, as `postgres`, and not in
+-- sql/grants.sql: `CREATE PUBLICATION ... FOR TABLES IN SCHEMA` needs superuser or Supabase's
+-- `supabase_privileged_role`, and app_owner (which runs the migrations and the grants) has neither.
+-- `FOR TABLES IN SCHEMA` is dynamic, so tables added by later migrations join it automatically.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'diu_pub') THEN
+    CREATE PUBLICATION diu_pub FOR TABLES IN SCHEMA app;
+  END IF;
+END $$;

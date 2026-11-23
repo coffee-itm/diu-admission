@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DIU Admission — no-Docker production topology</title>
+    <style>
+      :root {
+        --mono: var(--font-mono);
+      }
+      h1 {
+        font-size: 17px;
+        margin: 0 0 2px;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        font-size: 12.5px;
+        color: var(--muted-foreground);
+        margin-bottom: 16px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .zone {
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--c, var(--border));
+        border-radius: var(--radius);
+        padding: 11px 13px;
+        background: var(--card);
+      }
+      .ztitle {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--muted-foreground);
+        margin-bottom: 9px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .tag {
+        font-family: var(--mono);
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--c, var(--muted-foreground));
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      .box {
+        flex: 1 1 0;
+        min-width: 132px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 8px 10px;
+        background: var(--background);
+      }
+      .box b {
+        display: block;
+        font-size: 12.5px;
+        margin-bottom: 3px;
+        color: var(--c, var(--foreground));
+      }
+      .box .n {
+        font-size: 11px;
+        color: var(--muted-foreground);
+        line-height: 1.45;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 11px;
+        background: var(--code-background);
+        padding: 1px 4px;
+        border-radius: 3px;
+        color: var(--foreground);
+      }
+      .arrow {
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted-foreground);
+        line-height: 1;
+        margin: -4px 0;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .split h2 {
+        font-size: 12px;
+        margin: 0 0 7px;
+        letter-spacing: 0.02em;
+      }
+      ul {
+        margin: 0;
+        padding-left: 17px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--muted-foreground);
+      }
+      ul b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      @media (max-width: 620px) {
+        .split {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>No-Docker production topology</h1>
+    <div class="sub">
+      Managed data plane + one VM of <code>systemd</code> units. Dockerfiles, Compose, GHCR and the Trivy/SBOM gate all
+      drop out.
+    </div>
+
+    <div class="grid">
+      <div class="zone" style="--c: var(--chart-6)">
+        <div class="ztitle">managed — no local service, no ops<span class="tag">Supabase · R2 · SMTP</span></div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-2)">
+            <b>Supabase Postgres</b>
+            <div class="n">
+              pooler <code>:6543</code> → <code>DATABASE_URL</code><br />direct → <code>DATABASE_DIRECT_URL</code>
+            </div>
+          </div>
+          <div class="box" style="--c: var(--chart-2)">
+            <b>Cloudflare R2</b>
+            <div class="n">S3 API, presigned uploads. No local object store.</div>
+          </div>
+          <div class="box" style="--c: var(--chart-2)">
+            <b>SMTP relay</b>
+            <div class="n">Real relay in prod. Mailpit only in dev.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="arrow">▲ wss <code>/v1/ws</code> &nbsp;·&nbsp; https <code>/v1/*</code> ▼</div>
+
+      <div class="zone" style="--c: var(--chart-3)">
+        <div class="ztitle">edge — <code>apt install caddy</code><span class="tag">:80 / :443</span></div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-3)">
+            <b>Caddy</b>
+            <div class="n">
+              <code>/</code> → <code>/srv/candidate</code><br />
+              <code>/console</code> → <code>/srv/console</code><br />
+              <code>/v1/*</code> → <code>127.0.0.1:3000</code><br />
+              <code>/v1/ws</code> → upgrade proxy<br />
+              TLS issued automatically
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="arrow">▼</div>
+
+      <div class="zone" style="--c: var(--chart-1)">
+        <div class="ztitle">
+          one VM — <code>systemd</code>, no daemon<span class="tag">Node 24 from nodesource</span>
+        </div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-1)">
+            <b>diu-api.service</b>
+            <div class="n">
+              ×3 instances, ports 3000/1/2<br />
+              <code>node --enable-source-maps dist/server.js</code><br />
+              each owns a <code>worker_threads</code> render pool
+            </div>
+          </div>
+          <div class="box" style="--c: var(--chart-1)">
+            <b>diu-worker.service</b>
+            <div class="n">×1 BullMQ processor: email, release, maintenance</div>
+          </div>
+          <div class="box" style="--c: var(--chart-1)">
+            <b>diu-migrate.service</b>
+            <div class="n"><code>Type=oneshot</code>, <code>Before=diu-api.service</code></div>
+          </div>
+          <div class="box" style="--c: var(--chart-5)">
+            <b>diu-backup.timer</b>
+            <div class="n"><code>dump.sh</code> → zstd → age → R2. Manual <code>verify.sh</code>.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="arrow">▼ localhost only</div>
+
+      <div class="zone" style="--c: var(--chart-2)">
+        <div class="ztitle">the one remaining local service<span class="tag">apt install valkey</span></div>
+        <div class="row">
+          <div class="box" style="--c: var(--chart-2)">
+            <b>Valkey</b>
+            <div class="n">
+              sessions, rate limits, BullMQ queues, pub/sub fan-out. Bind <code>127.0.0.1</code>. No managed equivalent
+              was chosen — this is the piece Docker was conveniently packaging.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div>
+          <h2>Drops out</h2>
+          <ul>
+            <li>4 Dockerfiles (88 lines), <code>compose.yaml</code> (306)</li>
+            <li>CI <b>images</b> job: build, Trivy, SBOM, GHCR push</li>
+            <li>Image tags &amp; the registry as the rollback mechanism</li>
+            <li>Docker daemon, build cache, volume sprawl</li>
+          </ul>
+        </div>
+        <div>
+          <h2>Appears instead</h2>
+          <ul>
+            <li>Unit files + a <code>deploy.sh</code> — hand-written, ~4 units</li>
+            <li>Node runtime by <b>nvm/nodesource</b>, managed per host</li>
+            <li>Rolling restart for zero-downtime; rollback = <code>git checkout</code> + rebuild</li>
+            <li>You own the supply-chain story Trivy provided</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

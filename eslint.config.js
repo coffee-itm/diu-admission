@@ -6,7 +6,7 @@ import globals from 'globals'
 const rawColor = {
   selector:
     'Literal[value=/#[0-9a-fA-F]{3,8}\\b|\\b(?:bg|text|border|ring|from|to|via)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d{2,3}\\b/]',
-  message: 'Use semantic tokens (§15.2), not raw colors or palette classes, in apps/*.',
+  message: 'Use semantic tokens (§15.2), not raw colors or palette classes, in client/*.',
 }
 
 export default tseslint.config(
@@ -14,13 +14,13 @@ export default tseslint.config(
     ignores: [
       '**/playwright-report/**',
       '**/test-results/**',
-      'packages/ui/src/theme-init.js',
+      'client/ui/src/theme-init.js',
       '**/build.mjs',
       'infra/**',
       '**/dist/**',
       '**/coverage/**',
       '**/node_modules/**',
-      'packages/db/migrations/**',
+      'server/db/migrations/**',
       '**/*.config.js',
       'docs/**',
       'load/**',
@@ -37,7 +37,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/candidate/**/*.tsx', 'apps/console/**/*.tsx', 'packages/ui/**/*.tsx'],
+    files: ['client/candidate/**/*.tsx', 'client/console/**/*.tsx', 'client/ui/**/*.tsx'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
@@ -57,7 +57,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/candidate/**/*.{ts,tsx}', 'apps/console/**/*.{ts,tsx}'],
+    files: ['client/candidate/**/*.{ts,tsx}', 'client/console/**/*.{ts,tsx}'],
     rules: { 'no-restricted-syntax': ['error', rawColor] },
   },
 )

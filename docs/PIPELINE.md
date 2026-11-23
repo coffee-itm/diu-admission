@@ -56,11 +56,11 @@ One paragraph: what is true when this is done.
 ## Changes
 
 - `path/to/file.ts` — what changes and why (function names).
-- Contracts first: `packages/schemas` … ; rules: `packages/domain` …
+- Contracts first: `shared/schemas` … ; rules: `shared/domain` …
 
 ## Acceptance tests
 
-- `apps/api/test/….test.ts` — "<test name>": setup → action → expected.
+- `server/api/test/….test.ts` — "<test name>": setup → action → expected.
 - Unit: …
 
 ## Suites to run

@@ -1,12 +1,14 @@
 # DIU Admission: the ONE Docker Compose file for every environment (§17).
 #
-#   docker compose --profile infra up -d                        Postgres + Valkey + Mailpit + S3 (for `pnpm dev` on the host)
+#   docker compose --profile infra up -d                        Valkey + Mailpit + S3 (for `pnpm dev` on the host)
 #   docker compose --profile dev up -d --build                  everything in containers → http://localhost:8080 (+ /console)
 #   docker compose --profile dev --profile monitoring up -d     + Prometheus/Grafana/Loki/alerts (Grafana :3001)
-#   docker compose --profile replica up -d                      + local logical replica (§9 layer 2)
 #   docker compose --profile backup up -d                       + nightly encrypted dumps (§9 layer 3)
 #   docker compose --profile prod up -d --scale api=3 --scale worker=2   production host (Supabase primary, real domains)
 #   docker compose --profile '*' down                           stop + remove everything (named volumes are kept)
+#
+# Supabase is the only database in every environment (§8.6): there is no local-Postgres service and no fallback, and
+# `CONTAINER_DATABASE_URL`/`_DIRECT_URL` are required (§x-container-env uses `:?`). See `.env.example`.
 #
 # dev and prod run the SAME service definitions. What differs is the root `.env`: every container-specific value is a
 # `CONTAINER_*` (or Caddy/image) variable with a dev default, so the host-side values in `.env` (localhost URLs for
@@ -24,8 +26,10 @@ x-node: &node
 
 x-container-env: &containerenv
   NODE_ENV: production
-  DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/diu}
-  DATABASE_DIRECT_URL: ${CONTAINER_DATABASE_DIRECT_URL:-postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/diu}
+  # Supabase is the only database (§8.6). No local-Postgres fallback: `:?` fails the run if these are unset, so a
+  # container can never silently come up against a throwaway database. See "Containers / production" in .env.example.
+  DATABASE_URL: ${CONTAINER_DATABASE_URL:?set CONTAINER_DATABASE_URL (Supabase Supavisor transaction mode, :6543)}
+  DATABASE_DIRECT_URL: ${CONTAINER_DATABASE_DIRECT_URL:?set CONTAINER_DATABASE_DIRECT_URL (Supabase session mode, :5432)}
   REPLICA_DATABASE_URL: ''
   VALKEY_URL: redis://:${VALKEY_PASSWORD:-valkey-dev-password}@valkey:6379
   SMTP_HOST: ${CONTAINER_SMTP_HOST:-mailpit}
@@ -39,18 +43,7 @@ x-container-env: &containerenv
   RUN_MIGRATIONS: 'false' # the one-shot `migrate` service does it, before api/worker start
 
 services:
-  # ───────────────────────── data (dev/test only; production uses Supabase + R2 + a real SMTP relay) ─────────────────────────
-  postgres:
-    image: pgvector/pgvector:pg17
-    profiles: [infra, dev]
-    environment: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:-postgres}', POSTGRES_DB: diu }
-    command: ['postgres', '-c', 'wal_level=logical', '-c', 'max_connections=200']
-    ports: ['127.0.0.1:${POSTGRES_PORT:-5432}:5432']
-    volumes: ['pg-data:/var/lib/postgresql/data', './infra/postgres-init:/docker-entrypoint-initdb.d:ro']
-    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U postgres -d diu'], interval: 5s, timeout: 3s, retries: 20 }
-    networks: [internal]
-    restart: unless-stopped
-
+  # ───────────────────────── data (no local Postgres: Supabase is the only database, §8.6) ─────────────────────────
   mailpit:
     image: axllent/mailpit:v1.27
     profiles: [infra, dev]
@@ -107,17 +100,6 @@ services:
     networks: [internal]
     restart: unless-stopped
 
-  # §9 layer 2 — logical replica (R-049). Same image/major as the primary. Set CONTAINER_REPLICA_URL to use it.
-  pg-replica:
-    image: pgvector/pgvector:pg17
-    profiles: [replica]
-    environment: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: '${REPLICA_PASSWORD:-postgres}', POSTGRES_DB: diu }
-    ports: ['127.0.0.1:${REPLICA_PORT:-5433}:5432']
-    volumes: ['replica-data:/var/lib/postgresql/data']
-    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U postgres -d diu'], interval: 5s, timeout: 3s, retries: 20 }
-    networks: [internal]
-    restart: unless-stopped
-
   # ───────────────────────── application ─────────────────────────
   # Images: dev builds them locally (diu/*:dev); prod sets IMAGE_PREFIX=ghcr.io/<owner>/diu + IMAGE_TAG=<sha> and pulls.
   migrate:
@@ -130,9 +112,7 @@ services:
     environment:
       <<: *containerenv
       REPLICA_DATABASE_URL: ${CONTAINER_REPLICA_URL:-}
-    depends_on:
-      postgres: { condition: service_healthy, required: false }
-      pg-replica: { condition: service_healthy, required: false }
+    # No depends_on: the database is Supabase (external), and migrations need nothing local.
 
   api:
     image: ${IMAGE_PREFIX:-diu}/api:${IMAGE_TAG:-dev}
@@ -169,10 +149,10 @@ services:
     depends_on: { api: { condition: service_healthy } }
     deploy: { resources: { limits: { cpus: '1', memory: 512M } } }
 
-  # Edge: candidate + console SPAs, /v1 proxy, TLS. Two modes in one Caddyfile:
-  #   path mode (dev):  http://localhost:8080 → / candidate, /console, /v1
-  #   host mode (prod): CANDIDATE_HOST / CONSOLE_HOST / API_HOST with automatic HTTPS; set CADDY_HTTP_BIND=80 and
-  #                     CADDY_HTTPS_BIND=443 so they listen publicly (dev keeps them on localhost high ports).
+  # Edge: the /v1 proxy (plus the built SPAs, which only the dev/E2E single-address site uses).
+  # The SPAs are served by Vercel in production and TLS terminates at the platform edge, so this listens on plain
+  # HTTP :8080 and the VM's nginx forwards /v1/ to it (deploy/diu-admission.conf). Only loopback publishes the port.
+  # No 80/443 mapping: those belong to the VM's nginx — port 80 is the only one the platform forwards, besides SSH.
   caddy:
     build:
       {
@@ -184,8 +164,6 @@ services:
     profiles: [dev, prod]
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-http://:8080}
-      CANDIDATE_HOST: ${CANDIDATE_HOST:-exam.localhost}
-      CONSOLE_HOST: ${CONSOLE_HOST:-console.localhost}
       API_HOST: ${API_HOST:-api.localhost}
       API_CONNECT: ${API_CONNECT:-}
       API_UPSTREAM: api:3000
@@ -193,9 +171,6 @@ services:
       TURNSTILE_ORIGIN: ${TURNSTILE_ORIGIN:-}
     ports:
       - '${CADDY_SITE_BIND:-127.0.0.1:8080}:8080'
-      - '${CADDY_HTTP_BIND:-127.0.0.1:8081}:80'
-      - '${CADDY_HTTPS_BIND:-127.0.0.1:8443}:443'
-      - '${CADDY_HTTPS_BIND:-127.0.0.1:8443}:443/udp'
     volumes: ['caddy-data:/data', 'caddy-config:/config']
     depends_on: { api: { condition: service_healthy } }
     networks: [internal, edge]
@@ -210,7 +185,7 @@ services:
     restart: unless-stopped
     env_file: [.env]
     environment:
-      DATABASE_DIRECT_URL: ${CONTAINER_DATABASE_DIRECT_URL:-postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/diu}
+      DATABASE_DIRECT_URL: ${CONTAINER_DATABASE_DIRECT_URL:?set CONTAINER_DATABASE_DIRECT_URL (Supabase session mode, :5432)}
       VALKEY_URL: redis://:${VALKEY_PASSWORD:-valkey-dev-password}@valkey:6379
       S3_ENDPOINT: ${CONTAINER_S3_ENDPOINT:-http://s3:7070}
     volumes: ['backups:/backups']
@@ -294,10 +269,8 @@ networks:
 
 # Same names as before (diu_admission_*), so existing data is reattached.
 volumes:
-  pg-data: {}
   valkey-data: {}
   s3-data: {}
-  replica-data: {}
   caddy-data: {}
   caddy-config: {}
   backups: {}

@@ -8,20 +8,20 @@ Plan: [`docs/rebuild_plan.md`](docs/rebuild_plan.md) · Status: [`docs/STATUS.md
 
 ## Layout
 
-| Path                  | What                                                                                             |
-| :-------------------- | :----------------------------------------------------------------------------------------------- |
-| `apps/candidate`      | Candidate SPA (React 19 + Vite + RR7 + Tailwind v4) — sign-up, dashboard, exam, result           |
-| `apps/console`        | Staff SPA — questions, reviews, exams, live console, integrity, results, analytics, users, audit |
-| `apps/api`            | Fastify 5 API (REST `/v1` + WebSocket `/v1/ws`), CLI (`create-admin`, `migrate`, `audit-verify`) |
-| `apps/worker`         | BullMQ worker — autosave flush, expiry/offline sweeps, scheduled release, email                  |
-| `packages/domain`     | Pure rules: scoring, paper builder, ranking, violation policy, reconnect, RBAC policy            |
-| `packages/schemas`    | Zod contracts shared by API and apps                                                             |
-| `packages/db`         | Drizzle schema, migrations, Supabase hardening SQL, seed                                         |
-| `packages/ui`         | Design tokens (modern/institutional × light/dark) + components                                   |
-| `packages/api-client` | Typed fetch client (silent refresh, clock sync)                                                  |
-| `packages/email`      | React Email templates                                                                            |
-| `infra/`              | Dockerfiles, Compose (infra/dev/prod), Caddy, backup scripts                                     |
-| `e2e/` · `load/`      | Playwright journeys J1–J4 · k6 smoke                                                             |
+| Path                | What                                                                                             |
+| :------------------ | :----------------------------------------------------------------------------------------------- |
+| `client/candidate`  | Candidate SPA (React 19 + Vite + RR7 + Tailwind v4) — sign-up, dashboard, exam, result           |
+| `client/console`    | Staff SPA — questions, reviews, exams, live console, integrity, results, analytics, users, audit |
+| `server/api`        | Fastify 5 API (REST `/v1` + WebSocket `/v1/ws`), CLI (`create-admin`, `migrate`, `audit-verify`) |
+| `server/worker`     | BullMQ worker — autosave flush, expiry/offline sweeps, scheduled release, email                  |
+| `shared/domain`     | Pure rules: scoring, paper builder, ranking, violation policy, reconnect, RBAC policy            |
+| `shared/schemas`    | Zod contracts shared by API and apps                                                             |
+| `server/db`         | Drizzle schema, migrations, Supabase hardening SQL, seed                                         |
+| `client/ui`         | Design tokens (modern/institutional × light/dark) + components                                   |
+| `client/api-client` | Typed fetch client (silent refresh, clock sync)                                                  |
+| `server/email`      | React Email templates                                                                            |
+| `infra/`            | Dockerfiles, Compose (infra/dev/prod), Caddy, backup scripts                                     |
+| `e2e/` · `load/`    | Playwright journeys J1–J4 · k6 smoke                                                             |
 
 ## Run locally
 
@@ -39,10 +39,11 @@ pnpm dev                                 # api :3000 · worker · candidate :517
 
 ```bash
 node scripts/env.mjs init                # .env from .env.example + generated APP_ENCRYPTION_KEY/JWT_SECRET/COOKIE_SECRET + dev S3
-node scripts/env.mjs check               # (or `fix`) host URLs must use the same passwords as the compose services
+                                         # then set DATABASE_URL / DATABASE_DIRECT_URL to Supabase (docs/runbooks/supabase.md)
+node scripts/env.mjs check               # (or `fix`) verifies .env; valkey/S3 host URLs must match the compose services
 pnpm install --frozen-lockfile
-docker compose --profile infra up -d --wait   # Postgres (pgvector) + Valkey + Mailpit + S3 (versitygw)
-pnpm db:migrate && pnpm db:seed          # org units, sections, dev question bank
+docker compose --profile infra up -d --wait   # Valkey + Mailpit + S3 (versitygw) — the database is Supabase
+pnpm db:migrate && pnpm db:seed          # org units, sections, dev question bank (against Supabase)
 pnpm --filter @diu/e2e exec playwright install chromium   # E2E only (fresh Linux: also `… playwright install-deps`)
 ```
 
@@ -62,10 +63,9 @@ from **Users**. Candidates sign up at http://localhost:5173 (OTP codes arrive in
 
 | Profile      | Starts                                                                                                   |
 | :----------- | :------------------------------------------------------------------------------------------------------- |
-| `infra`      | Postgres (pgvector), Valkey, Mailpit, S3 (versitygw), for `pnpm dev` on the host                         |
+| `infra`      | Valkey, Mailpit, S3 (versitygw), for `pnpm dev` on the host (the database is Supabase, not a container)  |
 | `dev`        | the above + migrate → api, worker, Caddy (production builds) → http://localhost:8080 and `/console`      |
 | `monitoring` | Prometheus :9090, Alertmanager, Grafana :3001, Loki + Alloy, node-exporter, Uptime Kuma :3002            |
-| `replica`    | `pg-replica` (logical replica, §9 layer 2; set `CONTAINER_REPLICA_URL`)                                  |
 | `backup`     | encrypted `pg_dump` cron (§9 layer 3; needs `BACKUP_AGE_RECIPIENT`)                                      |
 | `prod`       | valkey, migrate, api, worker, Caddy (TLS), backup. External Supabase/R2/SMTP via `CONTAINER_*` in `.env` |
 

@@ -27,10 +27,7 @@ GRANT EXECUTE ON FUNCTION app.refresh_analytics() TO app_rw;
 REVOKE UPDATE, DELETE ON app.session_events, app.audit_logs FROM app_rw;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO app_rw;
 
--- Logical replication publication on durable tables (§9 layer 2).
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'diu_pub') THEN
-    CREATE PUBLICATION diu_pub FOR TABLES IN SCHEMA app;
-  END IF;
-END $$;
+-- §9 layer 2 publication `diu_pub` is created by sql/supabase-hardening.sql (superuser-only statement); this
+-- role can only grant on it. FOR TABLES IN SCHEMA makes later migrations' tables members automatically.
+-- SELECT on the publication's tables for the subscription client.
 GRANT SELECT ON ALL TABLES IN SCHEMA app TO replicator;

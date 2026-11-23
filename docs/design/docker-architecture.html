@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DIU Admission — Docker architecture</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--foreground);
+      }
+      h1 {
+        font-size: 19px;
+        margin: 0 0 2px;
+        font-weight: 650;
+      }
+      .sub {
+        color: var(--muted-foreground);
+        font-size: 12.5px;
+        margin-bottom: 18px;
+      }
+      .zone {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 14px 16px 16px;
+        margin-bottom: 12px;
+        background: var(--card);
+      }
+      .ztitle {
+        font-size: 10.5px;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--muted-foreground);
+        margin-bottom: 11px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .tag {
+        font-size: 10px;
+        padding: 1px 7px;
+        border-radius: 99px;
+        border: 1px solid var(--border);
+        letter-spacing: 0.03em;
+        text-transform: none;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .box {
+        flex: 1 1 185px;
+        min-width: 172px;
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--c, var(--border));
+        border-radius: var(--radius);
+        padding: 10px 12px;
+        background: var(--background);
+      }
+      .box b {
+        display: block;
+        font-size: 13.5px;
+        margin-bottom: 3px;
+      }
+      .img {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--muted-foreground);
+        word-break: break-word;
+      }
+      .note {
+        font-size: 11.5px;
+        color: var(--muted-foreground);
+        margin-top: 5px;
+      }
+      .lim {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--chart-3);
+        margin-top: 4px;
+      }
+      .pf {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--muted-foreground);
+        margin-top: 4px;
+      }
+      .pf span {
+        color: var(--chart-1);
+      }
+      .arrow {
+        text-align: center;
+        color: var(--muted-foreground);
+        font-size: 15px;
+        margin: -2px 0 6px;
+        letter-spacing: 6px;
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin: 0 0 14px;
+        font-size: 11.5px;
+        color: var(--muted-foreground);
+      }
+      .legend i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        margin-right: 5px;
+        vertical-align: -1px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 6px;
+        font-size: 12.5px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        color: var(--muted-foreground);
+        font-weight: 600;
+        font-size: 10.5px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        background: var(--code-background);
+        border-radius: 4px;
+        padding: 1px 5px;
+        overflow-wrap: anywhere;
+      }
+      .foot {
+        color: var(--muted-foreground);
+        font-size: 12px;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>DIU Admission — Docker topology</h1>
+    <div class="sub">One <code>compose.yaml</code>, six profiles. Nothing starts unless its profile is named.</div>
+
+    <div class="legend">
+      <span><i style="background: var(--chart-3)"></i>edge</span>
+      <span><i style="background: var(--chart-1)"></i>application</span>
+      <span><i style="background: var(--chart-2)"></i>data</span>
+      <span><i style="background: var(--chart-5)"></i>backup</span>
+      <span><i style="background: var(--chart-4)"></i>observability</span>
+      <span><i style="background: var(--chart-6)"></i>external (prod)</span>
+    </div>
+
+    <div class="zone">
+      <div class="ztitle">networks: edge + internal <span class="tag">profiles: dev, prod</span></div>
+      <div class="row">
+        <div class="box" style="--c: var(--chart-3)">
+          <b>caddy</b>
+          <div class="img">diu/web · infra/docker/web.Dockerfile</div>
+          <div class="note">
+            Serves candidate + console SPA bundles, proxies <code>/v1</code> → <code>api:3000</code>, terminates TLS.
+            Path mode (dev, <code>:8080</code>) or host mode (prod: exam. / console. / api. hosts, automatic HTTPS).
+          </div>
+          <div class="lim">ports 8080 · 80 · 443 · 443/udp</div>
+        </div>
+      </div>
+    </div>
+    <div class="arrow">↓↓</div>
+
+    <div class="zone">
+      <div class="ztitle">
+        application — internal <span class="tag">read_only · no-new-privileges · tmpfs /tmp</span>
+      </div>
+      <div class="row">
+        <div class="box" style="--c: var(--chart-1)">
+          <b>migrate</b>
+          <div class="img">diu/api · node dist/cli.js migrate</div>
+          <div class="note">
+            One-shot, <code>restart: no</code>. Migrates primary + replica. api and worker gate on
+            <code>service_completed_successfully</code>.
+          </div>
+        </div>
+        <div class="box" style="--c: var(--chart-1)">
+          <b>api</b>
+          <div class="img">diu/api · Fastify 5 · :3000</div>
+          <div class="note">
+            REST + WebSocket, 15 feature modules, OpenAPI. Health <code>/v1/ready</code> every 10s.
+            <code>--scale api=3</code>.
+          </div>
+          <div class="lim">1.5 cpu · 768M</div>
+        </div>
+        <div class="box" style="--c: var(--chart-1)">
+          <b>worker</b>
+          <div class="img">diu/worker · BullMQ</div>
+          <div class="note">
+            Email, finalize, analytics, replica health. Starts after api is healthy. <code>--scale worker=2</code>.
+          </div>
+          <div class="lim">1 cpu · 512M</div>
+        </div>
+      </div>
+    </div>
+    <div class="arrow">↓↓↓</div>
+
+    <div class="zone">
+      <div class="ztitle">
+        data <span class="tag">dev/test only — production swaps these for managed services</span>
+      </div>
+      <div class="row">
+        <div class="box" style="--c: var(--chart-2)">
+          <b>postgres</b>
+          <div class="img">pgvector/pgvector:pg17</div>
+          <div class="note"><code>wal_level=logical</code>, 200 connections. Volume <code>pg-data</code>.</div>
+          <div class="pf">profiles: <span>infra, dev</span></div>
+        </div>
+        <div class="box" style="--c: var(--chart-2)">
+          <b>valkey</b>
+          <div class="img">valkey/valkey:8.1-alpine</div>
+          <div class="note">
+            Presence, heartbeats, autosave buffer, rate limits, queues, pub/sub. AOF everysec, <code>noeviction</code>.
+          </div>
+          <div class="lim">1G</div>
+          <div class="pf">profiles: <span>infra, dev, prod</span></div>
+        </div>
+        <div class="box" style="--c: var(--chart-2)">
+          <b>s3</b>
+          <div class="img">versity/versitygw:v1.11.0</div>
+          <div class="note">S3 API on :7070. Volume <code>s3-data</code>.</div>
+          <div class="pf">profiles: <span>infra, dev</span></div>
+        </div>
+        <div class="box" style="--c: var(--chart-2)">
+          <b>mailpit</b>
+          <div class="img">axllent/mailpit:v1.27</div>
+          <div class="note">SMTP sink :1025, web UI :8025.</div>
+          <div class="pf">profiles: <span>infra, dev</span></div>
+        </div>
+        <div class="box" style="--c: var(--chart-2)">
+          <b>pg-replica</b>
+          <div class="img">pgvector/pgvector:pg17</div>
+          <div class="note">§9 layer 2 — logical replica on :5433. Volume <code>replica-data</code>.</div>
+          <div class="pf">profiles: <span>replica</span></div>
+        </div>
+        <div class="box" style="--c: var(--chart-5)">
+          <b>backup</b>
+          <div class="img">diu/backup</div>
+          <div class="note">
+            §9 layer 3 — nightly 02:15, hourly during an exam window, weekly verify. age-encrypted dumps → volume
+            <code>backups</code> + R2.
+          </div>
+          <div class="pf">profiles: <span>backup, prod</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="zone">
+      <div class="ztitle">
+        production externals <span class="tag">replace the data row through CONTAINER_* env</span>
+      </div>
+      <div class="row">
+        <div class="box" style="--c: var(--chart-6)">
+          <b>Supabase Postgres</b>
+          <div class="note">Primary DB + pgvector (D4). <code>CONTAINER_DATABASE_URL</code></div>
+        </div>
+        <div class="box" style="--c: var(--chart-6)">
+          <b>Cloudflare R2</b>
+          <div class="note">Backups, snapshots, imports, images (D8). <code>CONTAINER_S3_ENDPOINT</code></div>
+        </div>
+        <div class="box" style="--c: var(--chart-6)">
+          <b>SMTP relay</b>
+          <div class="note">Real mail (D10). <code>CONTAINER_SMTP_HOST</code></div>
+        </div>
+        <div class="box" style="--c: var(--chart-6)">
+          <b>OpenAI-compatible LLM</b>
+          <div class="note">Admin-set base URL, key, model (D18). Server-side only.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="zone">
+      <div class="ztitle">observability <span class="tag">profile: monitoring — opt-in, 7 containers</span></div>
+      <div class="row">
+        <div class="box" style="--c: var(--chart-4)">
+          <b>prometheus</b>
+          <div class="img">v3.5.0 · :9090</div>
+          <div class="note">Scrapes api and worker, 30d retention.</div>
+        </div>
+        <div class="box" style="--c: var(--chart-4)">
+          <b>alertmanager</b>
+          <div class="img">v0.28.1</div>
+          <div class="note">Routes alerts to the SMTP relay.</div>
+        </div>
+        <div class="box" style="--c: var(--chart-4)">
+          <b>grafana</b>
+          <div class="img">12.1.1 · :3001</div>
+          <div class="note">Provisioned dashboards. No anon, no sign-up.</div>
+        </div>
+        <div class="box" style="--c: var(--chart-4)">
+          <b>loki + alloy</b>
+          <div class="img">3.5.3 / v1.10.1</div>
+          <div class="note">Alloy tails the Docker socket (ro) into Loki.</div>
+        </div>
+        <div class="box" style="--c: var(--chart-4)">
+          <b>node-exporter</b>
+          <div class="img">v1.9.1</div>
+          <div class="note">Host metrics. <code>pid: host</code>, <code>/:/host:ro</code>.</div>
+        </div>
+        <div class="box" style="--c: var(--chart-4)">
+          <b>uptime-kuma</b>
+          <div class="img">1.23.16 · :3002</div>
+          <div class="note">External probes.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="zone">
+      <div class="ztitle">what each command actually starts</div>
+      <table>
+        <tr>
+          <th>Command</th>
+          <th>Containers</th>
+          <th>Purpose</th>
+        </tr>
+        <tr>
+          <td><code>--profile infra</code></td>
+          <td>postgres, mailpit, s3, valkey</td>
+          <td>Backing services only; apps run on the host under <code>pnpm dev</code>.</td>
+        </tr>
+        <tr>
+          <td><code>--profile dev</code></td>
+          <td>+ migrate, api, worker, caddy</td>
+          <td>Whole stack containerized at <code>http://localhost:8080</code>.</td>
+        </tr>
+        <tr>
+          <td><code>--profile prod</code></td>
+          <td>valkey, migrate, api, worker, caddy, backup</td>
+          <td>No local Postgres, S3 or SMTP — Supabase, R2 and a real relay instead.</td>
+        </tr>
+        <tr>
+          <td><code>--profile replica</code></td>
+          <td>+ pg-replica</td>
+          <td>Disaster-recovery layer 2.</td>
+        </tr>
+        <tr>
+          <td><code>--profile monitoring</code></td>
+          <td>+ 7 observability containers</td>
+          <td>Heaviest profile. Leave it off on small hosts.</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="foot">
+      Hardening comes from the shared <code>x-node</code> anchor on every Node service: read-only rootfs,
+      <code>no-new-privileges</code>, tmpfs <code>/tmp</code>, capped json-file logs. Every host port binds to
+      <code>127.0.0.1</code> except Caddy in production.
+    </div>
+  </body>
+</html>

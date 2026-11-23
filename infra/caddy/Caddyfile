@@ -1,9 +1,23 @@
-# DIU Admission edge (§5.4, §13.1). Two modes:
-#   multi-origin (prod):  CANDIDATE_HOST / CONSOLE_HOST / API_HOST set to real domains → automatic HTTPS
-#   single address (dev / small deployments): SITE_ADDRESS=:8080 → / candidate, /console, /v1 api
+# DIU Admission edge (§5.4, §13.1).
+#
+# Topology: the two SPAs are on Vercel (client/*/vercel.json) and TLS is terminated by the Abacus ingress in front of
+# this VM. So Caddy has exactly one job that matters:
+#
+#   vm ingress → nginx :80 (deploy/diu-admission.conf) → Caddy :8080 → api:3000
+#
+# Never add :443, ssl or certificates here — TLS never reaches this container, and `listen 443 ssl` would break it.
+#
+# The SPA site below stays for `pnpm dev` and the E2E suite, which want a local frontend on one address. Vercel
+# serves the SPAs in production, and the nginx vhost only routes /v1/, so those files are unreachable publicly.
 {
+	# Trust the only thing that proxies to us: the VM's nginx (deploy/diu-admission.conf), which reaches Caddy over
+	# the docker bridge gateway. Without this Caddy DISCARDS the X-Forwarded-For it is handed and writes its own peer
+	# address instead — every request then resolves to the gateway IP, so all per-IP rate limits share one bucket
+	# (login 10/min became 10/min for the whole world) and a LAB ipAllowlist would test the wrong address.
 	servers {
-		protocols h1 h2 h3
+		protocols h1 h2
+		trusted_proxies static 172.18.0.0/16 172.19.0.0/16 127.0.0.1/32 10.0.0.0/8 192.168.0.0/16
+		client_ip_headers X-Forwarded-For
 	}
 }
 
@@ -16,6 +30,16 @@
 		Cross-Origin-Resource-Policy same-site
 		X-Frame-Options DENY
 		-Server
+	}
+}
+
+(api) {
+	@internal path /v1/metrics
+	respond @internal 404
+	reverse_proxy {$API_UPSTREAM:api:3000} {
+		lb_policy least_conn
+		health_uri /v1/health
+		health_interval 5s
 	}
 }
 
@@ -45,14 +69,11 @@
 # Candidate app: `/` is the prerendered landing page (index.html); every other route gets the empty SPA shell (app.html).
 (spa_candidate) {
 	encode zstd gzip
-	# Hashed assets: immutable only if the file exists. A missing one is a plain 404 (file_server), never the HTML
-	# shell under an `immutable` header: /assets/* is excluded from the SPA fallback below.
 	@assets {
 		path /assets/*
 		file
 	}
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	# no-cache on the entry documents, also when the fallback rewrites to app.html (header matchers see the original path).
 	@shell {
 		not path /assets/*
 		not file
@@ -71,17 +92,8 @@
 	file_server
 }
 
-(api) {
-	@internal path /v1/metrics
-	respond @internal 404
-	reverse_proxy {$API_UPSTREAM:api:3000} {
-		lb_policy least_conn
-		health_uri /v1/health
-		health_interval 5s
-	}
-}
-
-# Strictest CSP: candidate exam origin (Trusted Types, no inline, no eval, camera only here).
+# Strictest CSP: candidate exam origin (Trusted Types, no inline, no eval, camera only here). In production the
+# equivalent header is set by vercel.json for both SPAs; this copy covers the local single-address site.
 (csp_candidate) {
 	# 'wasm-unsafe-eval' only allows WebAssembly compilation (self-hosted MediaPipe for webcam proctoring), not JS eval.
 	header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {$TURNSTILE_ORIGIN:}; frame-src 'self' {$TURNSTILE_ORIGIN:}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$S3_PUBLIC_ORIGIN:}; media-src 'self' blob: mediastream:; worker-src 'self' blob:; font-src 'self'; connect-src 'self' {$API_CONNECT:} wss://{$API_HOST:localhost} {$S3_PUBLIC_ORIGIN:} {$TURNSTILE_ORIGIN:}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types default"
@@ -92,38 +104,7 @@
 	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
 }
 
-{$CANDIDATE_HOST:exam.localhost} {
-	import security
-	import csp_candidate
-	handle /v1/* {
-		import api
-	}
-	handle {
-		root * /srv/candidate
-		import spa_candidate
-	}
-}
-
-{$CONSOLE_HOST:console.localhost} {
-	import security
-	import csp_console
-	handle /v1/* {
-		import api
-	}
-	# The console is built under /console/ so one image serves both modes.
-	redir / /console/ 302
-	handle_path /console* {
-		root * /srv/console
-		import spa
-	}
-}
-
-{$API_HOST:api.localhost} {
-	import security
-	import api
-}
-
-# Single-address path mode.
+# Single-address site: local dev, the E2E suite, and anything that reaches this container directly.
 {$SITE_ADDRESS:http://:8080} {
 	import security
 	handle /v1/* {

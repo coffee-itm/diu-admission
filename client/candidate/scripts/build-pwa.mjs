@@ -115,4 +115,6 @@ self.addEventListener('fetch', (event) => {
 `
 
 writeFileSync(join(dist, 'sw.js'), sw)
-console.log(`build-pwa: ${core.length} precache entries, version ${version}, ${relative(root, join(dist, 'sw.js')).split(sep).join('/')}`)
+console.log(
+  `build-pwa: ${core.length} precache entries, version ${version}, ${relative(root, join(dist, 'sw.js')).split(sep).join('/')}`,
+)

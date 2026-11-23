@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# §9 layer 2 (R-049): make the local pg-replica a logical-replication subscriber of the primary.
+# §9 layer 2 (R-049): make a replica a logical-replication subscriber of the primary. Host-agnostic: pass any
+# REPLICA_URL (the compose pg-replica service is gone — see the warning in docs/runbooks/failover.md).
 #   PRIMARY_URL  direct (non-pooled) connection to the primary · REPLICA_URL  the local replica
 #   SOURCE_DSN   how the REPLICA reaches the primary (libpq string: host=… dbname=… user=… password=…)
 set -euo pipefail

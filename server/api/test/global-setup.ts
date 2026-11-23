@@ -4,10 +4,28 @@ import { runMigrations } from '@diu/db/migrate'
 import { seedDevQuestions, seedOrg } from '@diu/db/seed'
 import { Redis } from 'ioredis'
 
+/** Hosts a test run may always wipe. */
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', 'host.docker.internal']
+
+/**
+ * This suite runs `drop schema app cascade`, so pointing it at a real database destroys it. Supabase is the app's
+ * only database (§8.6) and `TEST_DATABASE_URL` is easy to set by mistake, so allow only an obvious throwaway:
+ * a local address, or any other host whose database name says it is a test database. Supabase is refused outright,
+ * because a project there is never a throwaway whatever the database is called.
+ */
+function assertDisposable(url: string) {
+  const { hostname, pathname } = new URL(url)
+  const db = pathname.replace(/^\//, '')
+  const why = `Integration tests drop the app schema, so ${hostname}/${db} would be destroyed.`
+  if (/supabase|pooler/.test(hostname)) throw new Error(`TEST_DATABASE_URL points at Supabase. ${why}`)
+  if (!LOCAL_HOSTS.includes(hostname) && !/test/i.test(db))
+    throw new Error(`${why} Use a local database, or one whose name contains "test".`)
+}
+
 /**
  * Integration test infrastructure (§18.1): Postgres (pgvector) + Valkey.
- * - CI / clean machines: Testcontainers (default when TEST_DATABASE_URL is not set).
- * - Local dev: set TEST_DATABASE_URL / TEST_VALKEY_URL to reuse the compose stack (database `diu_test`).
+ * The database is always disposable: Testcontainers by default, which needs no setup and no Supabase project.
+ * Setting TEST_DATABASE_URL to reuse an existing *throwaway* stack is allowed but guarded (see `assertDisposable`).
  */
 export default async function setup() {
   let dbUrl = process.env.TEST_DATABASE_URL
@@ -36,7 +54,8 @@ export default async function setup() {
       stops.push(() => s3.stop())
     }
   }
-  // Fresh schema every run.
+  // Fresh schema every run — hence the guard.
+  assertDisposable(dbUrl)
   const admin = postgres(dbUrl, { max: 1, onnotice: () => {} })
   await admin.unsafe('drop schema if exists app cascade')
   await admin.end()

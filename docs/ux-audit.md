@@ -9,19 +9,19 @@ DIU Admission is a **centralized admission-test platform**: question bank, exam 
 engine, scheduled result release, integrity review, analytics. It is **not** an application-form system. Spec:
 [`rebuild_plan.md`](rebuild_plan.md) (§2 decisions D11 English only, D12 dark/light/system, D13 token-driven look).
 
-Two apps (React 19, Vite, React Router 7, Tailwind 4, Radix via `packages/ui`):
+Two apps (React 19, Vite, React Router 7, Tailwind 4, Radix via `client/ui`):
 
 | App         | Routes                                                                                                                                                                                                                                                                    |
 | :---------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `candidate` | `/` landing (prerendered), `/login`, `/signup`, `/verify`, `/forgot`, `/reset`, `/dashboard`, `/exam/:id/precheck`, `/exam/:id`, `/submitted`, `/result`                                                                                                                  |
 | `console`   | `/login`, `/accept-invite`, `/` home, `/questions[/new,/:id,/:id/edit]`, `/reviews`, `/exams[/new,/:id,/:id/edit]`, `/live`, `/integrity[/:id]`, `/results`, `/analytics`, `/ask`, `/users`, `/org`, `/settings`, `/audit`, `/health`, `/gallery` (role-gated by `can()`) |
 
-Shared kit `packages/ui`: Button, Input/Select/Textarea/Checkbox/Field/Label, Card/Stat/PageHeader, Dialog/Sheet/Tabs,
+Shared kit `client/ui`: Button, Input/Select/Textarea/Checkbox/Field/Label, Card/Stat/PageHeader, Dialog/Sheet/Tabs,
 Table (THead/TBody/TR/TH/TD), Alert/Badge/EmptyState/Skeleton/Spinner/Toaster, CommandPalette, ThemeToggle, Turnstile.
 Tokens: `primitives.css` → `semantic.css` → `modes.css` + `themes/{modern,institutional}.css`. ESLint bans raw colors.
 
 Roles (rebuild_plan §3): Admin → Dean → Department Head → Faculty Member → Candidate. Navigation comes from §3.3 and
-`packages/domain/src/policy.ts` (`can('…')`), **not** from the prompt's role list.
+`shared/domain/src/policy.ts` (`can('…')`), **not** from the prompt's role list.
 
 ## 2. Mismatches between the prompt and the product
 
@@ -67,13 +67,13 @@ Invariants for every slice:
 
 ## 5. Proposed split (one task per session, AGENTS.md rule 1)
 
-| ID    | Slice                                                                                                                                                                                                                                       |
-| :---- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| R-066 | **Foundation + evidence:** audit screenshots at 360/390/430/768/1024/1280/1440/1920, `packages/ui` gaps (Stepper, Breadcrumbs, DataTable responsive wrapper, Progress, FileDrop is _not_ built: no backend), `/gallery` updated, token docs |
-| R-067 | **Candidate journey:** guided 3-step sign-up, dashboard with progress/next-action, precheck, submitted, result; same endpoints                                                                                                              |
-| R-068 | **Console shell + home:** grouped, collapsible role-aware nav, breadcrumbs, mobile drawer, role-specific home                                                                                                                               |
-| R-069 | **Console pages:** exams, questions, review, results, users, audit, analytics aligned to the new kit                                                                                                                                        |
-| R-070 | **QA + a11y pass:** axe, keyboard, reduced motion, responsive sweep, Lighthouse budget; bug list fixed and retested                                                                                                                         |
+| ID    | Slice                                                                                                                                                                                                                                     |
+| :---- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-066 | **Foundation + evidence:** audit screenshots at 360/390/430/768/1024/1280/1440/1920, `client/ui` gaps (Stepper, Breadcrumbs, DataTable responsive wrapper, Progress, FileDrop is _not_ built: no backend), `/gallery` updated, token docs |
+| R-067 | **Candidate journey:** guided 3-step sign-up, dashboard with progress/next-action, precheck, submitted, result; same endpoints                                                                                                            |
+| R-068 | **Console shell + home:** grouped, collapsible role-aware nav, breadcrumbs, mobile drawer, role-specific home                                                                                                                             |
+| R-069 | **Console pages:** exams, questions, review, results, users, audit, analytics aligned to the new kit                                                                                                                                      |
+| R-070 | **QA + a11y pass:** axe, keyboard, reduced motion, responsive sweep, Lighthouse budget; bug list fixed and retested                                                                                                                       |
 
 Only R-066 gets a plan file now ([`plans/R-066.md`](plans/R-066.md)); the rest are planned when reached.
 
@@ -81,7 +81,7 @@ Only R-066 gets a plan file now ([`plans/R-066.md`](plans/R-066.md)); the rest a
 
 - R-065 is committed but has **no row in STATUS.md** and its plan still says "approved". Confirm the done-checks ran
   (`pnpm lint typecheck test`, integration, E2E `landing`), then mark it done.
-- Uncommitted `apps/candidate/src/styles.css` (count-up becomes time-based): left untouched, belongs to R-065 follow-up.
+- Uncommitted `client/candidate/src/styles.css` (count-up becomes time-based): left untouched, belongs to R-065 follow-up.
 
 ## 7. Decisions needed
 

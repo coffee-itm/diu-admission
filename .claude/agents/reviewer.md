@@ -22,7 +22,7 @@ so, the brief lists the changed files; read them in full).
 **Project rules (AGENTS.md):**
 
 - Candidate routes never expose `is_correct`, explanations, or `withheld` results.
-- New/changed API contracts live in `packages/schemas`; business rules in `packages/domain` with no IO.
+- New/changed API contracts live in `shared/schemas`; business rules in `shared/domain` with no IO.
 - Every input validated with Zod; every staff route authorized via `policy.ts` (`app.guard`/`assertCan`); every staff
   write calls `writeAudit`.
 - React: no `useMemo`/`useCallback`/`memo`; routing from `react-router`; semantic color tokens only.

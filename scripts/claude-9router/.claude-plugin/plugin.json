@@ -1,0 +1,5 @@
+{
+  "name": "model-picker",
+  "version": "1.0.0",
+  "description": "Rebuild the /model picker lineup from the 9Router gateway's /v1/models endpoint"
+}

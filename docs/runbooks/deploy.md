@@ -8,8 +8,8 @@ docker compose --profile prod run --rm api node dist/cli.js create-admin --email
 ```
 
 - `migrate` runs once before `api` starts (primary + `REPLICA_DATABASE_URL` when set).
-- Only Caddy listens publicly (`CADDY_HTTP_BIND=80`, `CADDY_HTTPS_BIND=443`); everything else binds to 127.0.0.1. `/v1/metrics` is never routed publicly.
-- CSP per origin is in `infra/caddy/Caddyfile` (candidate: Trusted Types, `script-src 'self'`).
+- Only Caddy's loopback port is published; everything else binds to 127.0.0.1. `/v1/metrics` is never routed publicly. On the Abacus VM the public path is nginx :80 → Caddy :8080 (`deploy/diu-admission.conf`, `./deploy/install.sh`); see [vercel-vm.md](vercel-vm.md).
+- Production CSP comes from `vercel.json` (candidate: Trusted Types, `script-src 'self'`; `/console/*` gets its own). The CSP blocks in `infra/caddy/Caddyfile` apply only to the dev/E2E single-address site.
 - Rollback: `IMAGE_TAG=<previous sha> docker compose --profile prod up -d` (migrations are additive; never drop columns in the same release that stops using them).
 
 ## Monitoring (R-050)

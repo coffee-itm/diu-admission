@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "turbo run dev --parallel --filter=./apps/*",
+    "dev": "turbo run dev --parallel --filter=./client/* --filter=./server/*",
     "build": "turbo run build",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "turbo run typecheck",

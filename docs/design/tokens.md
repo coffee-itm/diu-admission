@@ -1,6 +1,6 @@
 # Design tokens
 
-The design system lives in the repo, not in Figma (no Figma tool was available; see [`../ux-audit.md`](../ux-audit.md)). Source of truth is `packages/ui/src/tokens/`:
+The design system lives in the repo, not in Figma (no Figma tool was available; see [`../ux-audit.md`](../ux-audit.md)). Source of truth is `client/ui/src/tokens/`:
 
 | File                       | Role                                                                                                    |
 | :------------------------- | :------------------------------------------------------------------------------------------------------ |
@@ -11,7 +11,7 @@ The design system lives in the repo, not in Figma (no Figma tool was available; 
 | `themes/institutional.css` | Squarer, denser, navy primary, no card shadow.                                                          |
 | `styles.css`               | Maps tokens to Tailwind utilities (`bg-surface`, `text-muted-foreground`, `rounded-md`, `shadow-card`). |
 
-`data-theme` (`light` / `dark`) and `data-style` (`modern` / `institutional`) are set on `<html>` before first paint by `theme-init.js`. ESLint rejects raw colours and palette classes in `apps/*`. The live reference is the console `/gallery` (R-008, extended in R-066).
+`data-theme` (`light` / `dark`) and `data-style` (`modern` / `institutional`) are set on `<html>` before first paint by `theme-init.js`. ESLint rejects raw colours and palette classes in `client/*`. The live reference is the console `/gallery` (R-008, extended in R-066).
 
 ## Colour
 
@@ -33,7 +33,7 @@ Brand colours: navy `#002652`, royal blue `#034EA2`, green `#22A139` (daffodilva
 
 ### Contrast gate
 
-`packages/ui/src/tokens/contrast.test.ts` parses the CSS above, resolves the cascade for every style and mode (modern, institutional x light, dark) and computes WCAG contrast for each pair the components use. It runs in `pnpm test` and fails below **4.5 : 1** for text pairs (3 : 1 for the focus ring and the decorative green on navy). Pairs: foreground and muted-foreground on every surface; primary-foreground on primary and primary-hover; primary, accent on background and surface; every `*-soft-foreground` / status colour on its soft fill and on surface; danger-foreground on danger; on-brand on brand-navy.
+`client/ui/src/tokens/contrast.test.ts` parses the CSS above, resolves the cascade for every style and mode (modern, institutional x light, dark) and computes WCAG contrast for each pair the components use. It runs in `pnpm test` and fails below **4.5 : 1** for text pairs (3 : 1 for the focus ring and the decorative green on navy). Pairs: foreground and muted-foreground on every surface; primary-foreground on primary and primary-hover; primary, accent on background and surface; every `*-soft-foreground` / status colour on its soft fill and on surface; danger-foreground on danger; on-brand on brand-navy.
 
 R-066 found that the light-mode status text failed it (success 3.2, warning 3.2, danger on danger-soft 4.4 : 1). `success`, `warning` and `danger` now use new `--p-green-700`, `--p-amber-700`, `--p-red-700` (still the same hues, darker). The unused `-600` primitives (blue, teal, green, amber, red) were deleted in R-070; `slate-600`, `diu-blue-600` and `diu-green-600` are in use.
 
@@ -65,7 +65,7 @@ Two tokens only: `shadow-card` (1 px hairline lift, none in institutional) and `
 
 ## Motion
 
-Durations `--p-duration-fast` 150 ms (colour, hover), `--p-duration` 200 ms (enter, fade, progress), `--p-duration-slow` 250 ms (sheets). Utilities `animate-in`, `animate-fade`, `animate-slide`, `animate-pulse-soft`. CSS only, no motion library. `prefers-reduced-motion: reduce` caps every animation and transition to 0.01 ms (global in `styles.css`), and `[data-low-bandwidth='true']` removes them. New components add `motion-reduce:transition-none` where they transition a property themselves. The exam screen gets no new motion (rebuild plan §15.1). Route view transitions are named pseudo-elements (`::view-transition-old(root)`), which outrank a `(*)` selector in specificity, so `packages/ui/src/styles.css` switches them off with `animation: none !important` under reduced motion (R-070; an E2E case in `e2e/tests/a11y.spec.ts` guards it).
+Durations `--p-duration-fast` 150 ms (colour, hover), `--p-duration` 200 ms (enter, fade, progress), `--p-duration-slow` 250 ms (sheets). Utilities `animate-in`, `animate-fade`, `animate-slide`, `animate-pulse-soft`. CSS only, no motion library. `prefers-reduced-motion: reduce` caps every animation and transition to 0.01 ms (global in `styles.css`), and `[data-low-bandwidth='true']` removes them. New components add `motion-reduce:transition-none` where they transition a property themselves. The exam screen gets no new motion (rebuild plan §15.1). Route view transitions are named pseudo-elements (`::view-transition-old(root)`), which outrank a `(*)` selector in specificity, so `client/ui/src/styles.css` switches them off with `animation: none !important` under reduced motion (R-070; an E2E case in `e2e/tests/a11y.spec.ts` guards it).
 
 ## Breakpoints
 
@@ -86,7 +86,7 @@ Not built, because there is no backend for them: file drop / document upload, ad
 
 ## Console shell (R-068)
 
-`apps/console/src/app/Shell.tsx`, tokens only, no new ones. Sidebar: `bg-surface` on `border-border`, 240 px, collapsing to a 64 px icon rail (`transition-[width]` 200 ms, off under `prefers-reduced-motion`; choice kept in `localStorage` key `diu.console.nav.collapsed`). Section headings are `h2` at `text-[11px] uppercase tracking-wider text-muted-foreground` (screen-reader only when collapsed). Active item: `bg-primary-soft text-primary-soft-foreground` plus a 2 px `before:bg-primary-soft-foreground` bar (navy in light, blue 300 in dark). Header: `bg-surface/90` blur, breadcrumbs (`Breadcrumbs`, hidden on Home) in its second row, 44 px controls below `lg`. The crest is `public/brand/crest-64.png`, served same-origin under the console base (`import.meta.env.BASE_URL`), so `img-src 'self'` holds. Sidebar and header carry a `view-transition-name`, so a route change only fades the page body. Overlays opened from state (drawer, ⌘K) return focus themselves because Radix only restores it to a `Trigger`.
+`client/console/src/app/Shell.tsx`, tokens only, no new ones. Sidebar: `bg-surface` on `border-border`, 240 px, collapsing to a 64 px icon rail (`transition-[width]` 200 ms, off under `prefers-reduced-motion`; choice kept in `localStorage` key `diu.console.nav.collapsed`). Section headings are `h2` at `text-[11px] uppercase tracking-wider text-muted-foreground` (screen-reader only when collapsed). Active item: `bg-primary-soft text-primary-soft-foreground` plus a 2 px `before:bg-primary-soft-foreground` bar (navy in light, blue 300 in dark). Header: `bg-surface/90` blur, breadcrumbs (`Breadcrumbs`, hidden on Home) in its second row, 44 px controls below `lg`. The crest is `public/brand/crest-64.png`, served same-origin under the console base (`import.meta.env.BASE_URL`), so `img-src 'self'` holds. Sidebar and header carry a `view-transition-name`, so a route change only fades the page body. Overlays opened from state (drawer, ⌘K) return focus themselves because Radix only restores it to a `Trigger`.
 
 ## Console page anatomy (R-069)
 

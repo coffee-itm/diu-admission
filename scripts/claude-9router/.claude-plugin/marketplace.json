@@ -1,0 +1,13 @@
+{
+  "name": "9router-models",
+  "owner": { "name": "ubuntu" },
+  "metadata": { "description": "Local plugin that syncs the /model picker with the 9Router gateway model list" },
+  "plugins": [
+    {
+      "name": "model-picker",
+      "source": "./",
+      "description": "Fetch every model the 9Router gateway serves and list them in the /model picker",
+      "category": "workflow"
+    }
+  ]
+}

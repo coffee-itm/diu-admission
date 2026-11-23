@@ -1,13 +1,24 @@
-# Failover to the local replica (R-049)
+# Failover to the replica (R-049) — NEEDS REWORK
 
-`pg-replica` (compose profile `replica`) is a logical-replication subscriber of the primary (Supabase in production,
-the `postgres` container in dev). The worker's `replicaHealth` job reports lag, retained WAL and schema parity every
-minute (System health page). If the replica is down for more than 6 h it drops the slot to protect the primary's disk.
+> **The compose `pg-replica` service is gone (2026-11-22).** Supabase is the only database in every environment, so
+> there is no local Postgres replica to fail over to, and the `replica` profile no longer exists. This runbook's
+> setup step below is therefore stale: running it will fail with "no such service: pg-replica".
+>
+> R-049 needs a decision before it can be used again — either a replica hosted inside Supabase (its own read replica
+> / the IPv4 add-on), or a restore-based failover from the encrypted dumps (§9 layer 3,
+> [backup-restore.md](backup-restore.md)). The mechanics in "Switch" below largely still apply, since they operate on
+> whatever `REPLICA_URL` you point them at, but nothing currently provisions that URL.
+
+The replica was a logical-replication subscriber of the primary. The worker's `replicaHealth` job reports lag,
+retained WAL and schema parity every minute (System health page). If the replica is down for more than 6 h it drops
+the slot to protect the primary's disk.
 
 ## Set up
 
+Not runnable as written (see the warning above); the old form was:
+
 ```bash
-docker compose --profile replica up -d pg-replica
+docker compose --profile replica up -d pg-replica      # service no longer exists
 PRIMARY_URL=… REPLICA_URL=postgres://postgres:…@localhost:5433/diu \
 SOURCE_DSN="host=<primary host> dbname=… user=replicator password=…" infra/replica/setup.sh
 echo "REPLICA_DATABASE_URL=postgres://postgres:…@localhost:5433/diu" >> .env   # migrations now apply to both
@@ -17,7 +28,8 @@ Supabase: the replica needs the **direct** connection (IPv6, or the IPv4 add-on)
 
 ## Drill (staging)
 
-To rehearse the whole switch locally on throwaway containers, run `infra/replica/local-switch-drill.sh`.
+The local throwaway-container drill (`infra/replica/local-switch-drill.sh`) was **removed** with the other Docker
+database pieces: it needed a local primary, which no longer exists. Use a staging replica instead.
 
 `PRIMARY_URL=… REPLICA_URL=… infra/replica/failover-drill.sh` prints how long a marker row takes to arrive.
 

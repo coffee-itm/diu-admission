@@ -134,7 +134,7 @@ program belongs to their department. A Faculty-scoped Dean sees their faculty's 
 | Override anything (logged) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 **Enforcement:** server-side on every endpoint through a single `authorize(user, action, resource)` policy module
-(`packages/domain/policy.ts`). The client hides UI only for convenience. A **policy matrix test** must cover every cell.
+(`shared/domain/policy.ts`). The client hides UI only for convenience. A **policy matrix test** must cover every cell.
 
 ---
 
@@ -202,7 +202,7 @@ IDs (`F-xxx`) are stable; tasks in §16 cite them.
 
 | ID | Feature |
 |:--|:--|
-| F-RS-01 | Scoring on the server at submit/expiry using the pure function in `packages/domain/scoring.ts` (deterministic, unrounded comparisons) |
+| F-RS-01 | Scoring on the server at submit/expiry using the pure function in `shared/domain/scoring.ts` (deterministic, unrounded comparisons) |
 | F-RS-02 | Result stored with status **`withheld`**. No candidate-facing endpoint returns a withheld result (tested) |
 | F-RS-03 | Dean/Admin **preview** results, merit lists and integrity flags before release |
 | F-RS-04 | Schedule, **postpone**, or re-schedule `releaseAt`; recompute results after a key fix or threshold change (old values kept in history) |
@@ -269,10 +269,11 @@ IDs (`F-xxx`) are stable; tasks in §16 cite them.
                                        │ queues (AOF)  │   │ expiry sweep │   │
                                        └──────────────┘   └──┬───────────┘   │
                                                              │               │
-   ┌─────────────────────┐   logical replication   ┌─────────▼───────────────▼──┐
-   │ pg-replica (local)  │◄────────────────────────┤ Supabase Postgres + pgvector│  CLOUD
-   │ Postgres in Docker  │                         │ PRIMARY (Supavisor pooler)  │
-   └─────────────────────┘                         └─────────────────────────────┘
+                                                   ┌─────────▼───────────────▼──┐
+                                                   │ Supabase Postgres + pgvector│  CLOUD
+                                                   │ PRIMARY (Supavisor pooler)  │
+                                                   └─────────────────────────────┘
+      (no local replica: the Docker `pg-replica` was removed 2026-11-22 — Supabase is the only database, §8.6)
    ┌─────────────────────┐   compressed dumps      ┌─────────────────────────────┐
    │ backup (cron)       ├────────────────────────►│ Cloudflare R2 (S3)          │  CLOUD
    │ → /backups volume   │   snapshots, imports    │ backups / snapshots / files │
@@ -334,7 +335,7 @@ Pin exact versions at project start (latest stable of each major below) and upda
 | Build | **Vite** (current major) | Per-app configs, bundle budget check in CI |
 | Routing | **React Router 7** (library mode, SPA) | Import from `react-router` |
 | Styling | **Tailwind CSS v4** (`@import "tailwindcss"`, `@theme`) | Semantic tokens (§15) |
-| Components | **shadcn/ui** on **Radix UI** primitives, in `packages/ui` | Owned code, restyle freely |
+| Components | **shadcn/ui** on **Radix UI** primitives, in `client/ui` | Owned code, restyle freely |
 | Icons | **lucide-react** | Tree-shaken |
 | Server state | **TanStack Query v5** | Query keys per resource |
 | Client state | **Zustand** | Exam engine + UI prefs only |
@@ -399,7 +400,7 @@ TypeScript (strict, `noUncheckedIndexedAccess`), **ESLint** flat config (+ `esli
 
 ```
 diu_admission/
-├── apps/
+├── client/                        # everything the browser runs
 │   ├── candidate/                 # Candidate SPA (exam.<domain>)
 │   │   └── src/
 │   │       ├── app/               # router, providers, layouts
@@ -416,6 +417,9 @@ diu_admission/
 │   │       ├── pages/             # dashboard, questions, reviews, exams, live, integrity, results,
 │   │       │                      # release, analytics, ask-data, users, org, settings, audit, health
 │   │       └── features/
+│   ├── ui/                        # design tokens, theme presets, shadcn components, layouts
+│   └── api-client/                # typed fetch client + TanStack Query hooks built on the schemas
+├── server/                        # everything the VM runs
 │   ├── api/                       # Fastify API
 │   │   └── src/
 │   │       ├── server.ts  app.ts  config.ts
@@ -428,28 +432,26 @@ diu_admission/
 │   │       │   ├── live/          # console channel
 │   │       │   └── results/  release/  analytics/  ai/  settings/  audit/  files/  health/
 │   │       └── cli/               # create-admin, rotate-keys, seed
-│   └── worker/                    # BullMQ processors
-│       └── src/jobs/              # flushSessions, expireSessions, scoreSession, releaseResults,
-│                                  # sendEmail, aiTask, embedQuestion, itemStats, backupDump,
-│                                  # replicaHealth, purgeRetention, auditAnchor
-├── packages/
+│   ├── worker/                    # BullMQ processors
+│   │   └── src/jobs/              # flushSessions, expireSessions, scoreSession, releaseResults,
+│   │                              # sendEmail, aiTask, embedQuestion, itemStats, backupDump,
+│   │                              # replicaHealth, purgeRetention, auditAnchor
+│   ├── db/                        # Drizzle schema, migrations, RLS SQL, seed, replication SQL
+│   └── email/                     # React Email templates
+├── shared/                        # imported by both sides — the contract
 │   ├── domain/                    # PURE TS, no IO: scoring, risk, violation policy, policy (RBAC),
 │   │                              # paper builder, ranking, constants, types
 │   ├── schemas/                   # Zod schemas = API contract (requests, responses, events)
-│   ├── db/                        # Drizzle schema, migrations, RLS SQL, seed, replication SQL
-│   ├── ui/                        # design tokens, theme presets, shadcn components, layouts
-│   ├── api-client/                # typed fetch client + TanStack Query hooks built on the schemas
-│   ├── email/                     # React Email templates
 │   └── config/                    # tsconfig, eslint, prettier, vitest presets
 ├── infra/
-│   ├── docker/                    # Dockerfiles (api, worker, web/caddy, backup, pg-replica)
+│   ├── docker/                    # Dockerfiles (api, worker, web/caddy, backup)
 │   ├── caddy/Caddyfile
 │   ├── compose/                   # docker-compose.yml + .dev.yml + .prod.yml + .monitoring.yml
 │   ├── backup/                    # dump.sh, restore.sh, verify.sh
 │   ├── replica/                   # subscription setup, health checks
 │   ├── monitoring/                # prometheus, grafana dashboards, loki, alloy
 │   └── seb/                       # Safe Exam Browser config templates (.seb)
-├── e2e/                           # Playwright suites
+├── e2e/                             # Playwright suites
 ├── load/                          # k6 scripts
 ├── docs/                          # ADRs, runbooks, API reference (generated OpenAPI)
 ├── .github/workflows/
@@ -564,7 +566,7 @@ Three layers. **Supabase is the primary.** The app always writes to Supabase.
 | Layer | What | RPO | How to recover |
 |:--|:--|:--|:--|
 | 1 | **Supabase Postgres** (managed, off our host). On Pro: daily backups + optional PITR | — | — |
-| 2 | **Local Postgres replica** in Docker (`pg-replica`), logical replication subscriber of a publication on all durable tables | seconds | Promote: set `DATABASE_URL` to the replica and restart api/worker (runbook `docs/runbooks/failover.md`) |
+| 2 | ~~**Local Postgres replica** in Docker (`pg-replica`)~~ — **removed 2026-11-22**: Supabase is the only database, so no local replica is provisioned. R-049 needs a decided host (Supabase read replica / IPv4 add-on, or a restore-based failover) | — | Promote with `infra/replica/promote.sh` against whatever `REPLICA_URL` is chosen (runbook `docs/runbooks/failover.md`) |
 | 3 | **Compressed encrypted dumps** (`pg_dump -Fc` + zstd + age) — nightly, **hourly during exam windows**, retain 30 daily + 12 monthly; to `/backups` volume **and** R2 | ≤ 1 h in windows | `infra/backup/restore.sh <file>` into Supabase, the replica, or any Postgres |
 
 Rules:
@@ -584,7 +586,7 @@ Rules:
 
 ## 10. API design
 
-REST JSON under `/v1`, WebSocket at `/v1/ws`. Zod schemas in `packages/schemas` are the contract; OpenAPI is generated
+REST JSON under `/v1`, WebSocket at `/v1/ws`. Zod schemas in `shared/schemas` are the contract; OpenAPI is generated
 from them (`/v1/docs` in non-prod only).
 
 ### 10.1 Conventions
@@ -635,7 +637,7 @@ no existing session (single attempt; resume returns the current one) → integri
 **LAB:** SEB Config Key header valid (§12.3) → webcam permission granted if `webcam_required`.
 
 Then in one transaction:
-1. Build the **served paper** with `packages/domain/paper.ts`: per section, sample `count` approved questions honoring
+1. Build the **served paper** with `shared/domain/paper.ts`: per section, sample `count` approved questions honoring
    the difficulty mix using `crypto.randomInt`, prefer the least-exposed questions in this exam (lowest `served_count`
    among ties), shuffle question order and option order.
 2. Store the paper snapshot (question ids + version + option permutation) and `deadline_at = started_at + duration`.
@@ -665,7 +667,7 @@ ignores `seq ≤ lastSeq`. Saves after deadline + grace → `SESSION_EXPIRED`.
 
 ### 11.5 Submit / expire / terminate
 
-Flush Valkey → Postgres, score with `packages/domain/scoring.ts`, write `results` with **`status = withheld`**, mark the
+Flush Valkey → Postgres, score with `shared/domain/scoring.ts`, write `results` with **`status = withheld`**, mark the
 session terminal, publish `submitted` to the client and console. Idempotent: a second submit returns `{ submitted: true }`.
 
 ### 11.6 Scoring rules (unchanged from v1, configurable)
@@ -742,7 +744,7 @@ appends them to the hash chain, recomputes risk, and applies the policy.
   `SHA256(absoluteURL + ConfigKey)` on every request; the API recomputes and rejects mismatches with `SEB_REQUIRED`.
 - Browser Exam Key check is optional (pins the SEB build).
 
-### 12.4 Violation policy engine (`packages/domain/violationPolicy.ts`)
+### 12.4 Violation policy engine (`shared/domain/violationPolicy.ts`)
 
 Admin/Dean configure it per exam (defaults shown):
 
@@ -901,7 +903,7 @@ The **exam screen is calm and distraction-free**: no animation beyond state chan
 ### 15.2 Token architecture (style can change without rewriting screens)
 
 ```
-packages/ui/src/tokens/
+client/ui/src/tokens/
   primitives.css      # raw palette (blue/teal/slate/…), radii, spacing, shadows, durations
   semantic.css        # --background --foreground --surface --surface-raised --border --muted
                       # --primary --primary-foreground --accent --success --warning --danger
@@ -912,7 +914,7 @@ packages/ui/src/tokens/
   modes.css           # [data-theme="light"|"dark"] overrides of semantic tokens
 ```
 
-- Components reference **semantic tokens only** (lint rule: no raw hex or palette classes in `apps/*`).
+- Components reference **semantic tokens only** (lint rule: no raw hex or palette classes in `client/*`).
 - Switching institutional ↔ modern = change `data-style` (radius, density, shadows, palette, type scale).
 - Dark/light/system toggle persisted per user (localStorage in try/catch) and applied before first paint (no flash).
 - Brand primary color configurable in Settings (contrast auto-checked ≥ 4.5:1).
@@ -958,15 +960,15 @@ in order. Each task = one agent session and ends with tests green + docs updated
 
 | ID | Lane | Task | Depends | Done when |
 |:--|:-:|:--|:--|:--|
-| R-001 | I | Monorepo scaffold: pnpm, Turborepo, `packages/config` (tsconfig strict, ESLint, Prettier, Vitest presets), Husky, commitlint | — | `pnpm lint typecheck test build` pass on empty apps |
+| R-001 | I | Monorepo scaffold: pnpm, Turborepo, `shared/config` (tsconfig strict, ESLint, Prettier, Vitest presets), Husky, commitlint | — | `pnpm lint typecheck test build` pass on empty apps |
 | R-002 | I | Docker Compose (dev profile): api, worker, valkey, local postgres (dev primary), mailpit, caddy; multi-stage non-root Dockerfiles | R-001 | `docker compose --profile dev up` serves hello pages + `/health` |
 | R-003 | I | CI: lint, typecheck, unit, integration (Testcontainers), build, Trivy, SBOM, push images to GHCR | R-001 | CI green on PR |
-| R-004 | B | `packages/db`: Drizzle schema for all §8.1 tables, migrations, enum/check constraints, seed (org units, sections; admin via CLI) | R-001 | Migrations up/down on Postgres with pgvector |
+| R-004 | B | `server/db`: Drizzle schema for all §8.1 tables, migrations, enum/check constraints, seed (org units, sections; admin via CLI) | R-001 | Migrations up/down on Postgres with pgvector |
 | R-005 | I | Supabase setup doc + SQL: `app` schema, roles (`app_owner`, `app_rw`, `ai_reader`, `replicator`), RLS deny-all, Data API off, pgvector; decide replication connectivity (IPv6 / IPv4 add-on / dump fallback) | R-004 | Script applies cleanly; checklist in `docs/runbooks/supabase.md` |
 | R-006 | B | API skeleton: config (Zod env), plugins (db, valkey, security headers, CORS, rate limit, errors, zod, metrics, logging), `/health`, `/ready` | R-002 | Integration tests for health/ready + error envelope |
-| R-007 | B | `packages/domain`: port **scoring**, **risk**, **shuffle** from v1 to TS (+ all v1 tests); add `ranking`, `paper` builder, `violationPolicy`, `policy` (RBAC) with matrix tests | R-001 | ≥ 95 % coverage on domain |
-| R-008 | F | `packages/ui`: tokens (§15.2), modern + institutional presets, light/dark/system, base shadcn components (button, input, select, dialog, sheet, table, tabs, badge, card, toast, skeleton, command), layout shells | R-001 | Gallery page renders both styles × both modes, axe clean |
-| R-009 | F | `packages/schemas` + `packages/api-client`: shared Zod contracts, typed fetch client (silent refresh, `serverTime` offset, error envelope), TanStack Query setup | R-006 | Unit tests for refresh + clock sync |
+| R-007 | B | `shared/domain`: port **scoring**, **risk**, **shuffle** from v1 to TS (+ all v1 tests); add `ranking`, `paper` builder, `violationPolicy`, `policy` (RBAC) with matrix tests | R-001 | ≥ 95 % coverage on domain |
+| R-008 | F | `client/ui`: tokens (§15.2), modern + institutional presets, light/dark/system, base shadcn components (button, input, select, dialog, sheet, table, tabs, badge, card, toast, skeleton, command), layout shells | R-001 | Gallery page renders both styles × both modes, axe clean |
+| R-009 | F | `shared/schemas` + `client/api-client`: shared Zod contracts, typed fetch client (silent refresh, `serverTime` offset, error envelope), TanStack Query setup | R-006 | Unit tests for refresh + clock sync |
 
 ### P1 — Core (weeks 2–3)
 
@@ -1046,8 +1048,6 @@ in order. Each task = one agent session and ends with tests green + docs updated
 | `worker` | `infra/docker/worker.Dockerfile` | dev, prod | Scales independently |
 | `migrate` | api image, one-shot | prod | Runs migrations on primary + replica before api starts |
 | `valkey` | `valkey/valkey:8` | dev, prod | AOF on, `maxmemory-policy noeviction`, password |
-| `postgres` | `pgvector/pgvector` (same major as Supabase) | dev | Dev primary (prod primary = Supabase) |
-| `pg-replica` | `pgvector/pgvector` (same major as Supabase) | prod | Logical replica (§9) |
 | `backup` | `infra/docker/backup.Dockerfile` (pg_dump + zstd + age + rclone, cron) | prod | Writes `/backups` + R2 |
 | `mailpit` | `axllent/mailpit` | dev | Email UI at :8025 |
 | `prometheus` `grafana` `loki` `alloy` `uptime-kuma` | official images | monitoring | |
@@ -1093,7 +1093,7 @@ Supabase Pro). Promotion by image tag.
 
 | Layer | Tool | Scope |
 |:--|:--|:--|
-| Unit | Vitest | `packages/domain` (≥ 95 %), schemas, client hooks, detectors |
+| Unit | Vitest | `shared/domain` (≥ 95 %), schemas, client hooks, detectors |
 | Integration | Vitest + Fastify `inject` + **Testcontainers** (Postgres + Valkey) | Every route, workflows, jobs |
 | E2E | Playwright (+ axe) | J1 candidate exam · J2 question approval · J3 exam ops + live console · J4 release · mobile 360 px |
 | Load | k6 | §18.3 |
@@ -1150,7 +1150,7 @@ COOKIE_SECRET=
 # database (Supabase)
 DATABASE_URL=                  # Supavisor transaction pooler (api/worker), prepare=false
 DATABASE_DIRECT_URL=           # direct/session connection (migrations)
-REPLICA_DATABASE_URL=          # local pg-replica (failover + parity checks)
+REPLICA_DATABASE_URL=          # optional external replica (no local one exists; see R-049)
 REPLICATION_SOURCE_URL=        # direct connection for the subscription (replicator role)
 
 # valkey
@@ -1198,12 +1198,12 @@ AI provider settings live **in the database** (encrypted) and are edited from th
 1. **One task per agent session.** Read §2, the sections the task's feature IDs point to, and §18.2. Don't read the
    whole plan unless the task is cross-cutting.
 2. **Order:** follow `Depends`. Parallelize across lanes (I/B/F/Q) once dependencies are met.
-3. **Contracts first:** any API change starts in `packages/schemas`; frontend and backend both import from there.
-4. **Business rules live in `packages/domain`** (pure, no IO). Never duplicate scoring/risk/policy logic in apps.
+3. **Contracts first:** any API change starts in `shared/schemas`; frontend and backend both import from there.
+4. **Business rules live in `shared/domain`** (pure, no IO). Never duplicate scoring/risk/policy logic in apps.
 5. **Never** send `is_correct`/explanations to candidate routes; never return a `withheld` result to a candidate.
    These have tests — keep them green.
 6. **React Compiler:** no `useMemo`, `useCallback`, `React.memo`. Import routing from `react-router`.
-7. **Styling:** semantic tokens only. No raw hex or palette classes in `apps/*`.
+7. **Styling:** semantic tokens only. No raw hex or palette classes in `client/*`.
 8. **Security:** validate every input with Zod, authorize with `policy.ts`, audit every staff write.
 9. **Done = §18.2.** Mark the task ✅ in §16 in the same commit.
 10. Stop and ask the project lead when a task needs a product decision not covered here.
@@ -1250,14 +1250,14 @@ Prices and free-tier limits above are as last known; re-check the providers' pag
 
 | From (this repo) | To (new repo) | Note |
 |:--|:--|:--|
-| `packages/shared/scoring.js` + tests | `packages/domain/scoring.ts` | Keep the boundary-table tests verbatim |
-| `packages/shared/risk.js` + tests | `packages/domain/risk.ts` | Extend with the event types and weights in §12.4 |
-| `packages/shared/shuffle.js` + tests | `packages/domain/shuffle.ts` | Inject `crypto.randomInt` |
-| `packages/shared/constants.js` | `packages/domain/constants.ts` | Sections, eligibility, statuses |
-| `packages/shared/schemas/*` | `packages/schemas/*` | Upgrade to the new contract |
-| `src/data/mockQuestions.js` | `packages/db/seed/questions.ts` | Dev seed only (status `approved`) |
-| `src/lib/constants.js` `PROGRAMS` | `packages/db/seed/org.ts` | Faculties → departments → programs |
-| `server/src/modules/auth/*` design | `apps/api/src/modules/auth/*` | Same rotation/reuse/lockout logic, now in TS |
+| `packages/shared/scoring.js` + tests | `shared/domain/scoring.ts` | Keep the boundary-table tests verbatim |
+| `packages/shared/risk.js` + tests | `shared/domain/risk.ts` | Extend with the event types and weights in §12.4 |
+| `packages/shared/shuffle.js` + tests | `shared/domain/shuffle.ts` | Inject `crypto.randomInt` |
+| `packages/shared/constants.js` | `shared/domain/constants.ts` | Sections, eligibility, statuses |
+| `packages/shared/schemas/*` | `shared/schemas/*` | Upgrade to the new contract |
+| `src/data/mockQuestions.js` | `server/db/seed/questions.ts` | Dev seed only (status `approved`) |
+| `src/lib/constants.js` `PROGRAMS` | `server/db/seed/org.ts` | Faculties → departments → programs |
+| `server/src/modules/auth/*` design | `server/api/src/modules/auth/*` | Same rotation/reuse/lockout logic, now in TS |
 | `context/13-srs.md`, `context/14-…`, `context/18-…` | reference only | This plan supersedes them |
 
 ---

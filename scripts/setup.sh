@@ -49,6 +49,12 @@ step "Preparing .env"
 node scripts/env.mjs init
 node scripts/env.mjs fix || die "fix the .env problems above, then re-run"
 
+# Supabase is the only database (§8.6) — there is no local Postgres to fall back on, so grab the URLs before the
+# migrate step below, which would otherwise fail with an empty DATABASE_URL.
+if ! grep -qE '^DATABASE_URL=postgres://' .env; then
+  die "set DATABASE_URL and DATABASE_DIRECT_URL to your Supabase project in .env (see docs/runbooks/supabase.md), then re-run"
+fi
+
 step "Installing dependencies"
 pnpm install --frozen-lockfile
 
@@ -59,9 +65,9 @@ if [ "$E2E" = 1 ]; then
 fi
 
 if [ "$INFRA" = 1 ]; then
-  step "Starting infra (Postgres + Valkey + Mailpit + S3)"
+  step "Starting infra (Valkey + Mailpit + S3 — the database is Supabase)"
   docker compose --profile infra up -d --wait
-  step "Migrating + seeding the database"
+  step "Migrating + seeding Supabase"
   pnpm db:migrate
   pnpm db:seed
 fi

@@ -4,10 +4,9 @@ FROM node:24-alpine AS build
 RUN corepack enable
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
-COPY packages ./packages
+COPY shared ./shared
+COPY client ./client
 COPY infra/scripts ./infra/scripts
-COPY apps/candidate ./apps/candidate
-COPY apps/console ./apps/console
 ARG CONSOLE_BASE=/console/
 # Public Turnstile site key (baked into both SPAs); empty = no widget.
 ARG VITE_TURNSTILE_SITE_KEY=
@@ -32,5 +31,5 @@ FROM caddy:2.11-alpine
 RUN apk upgrade --no-cache
 COPY --from=caddy /caddy /usr/bin/caddy
 COPY infra/caddy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /repo/apps/candidate/dist /srv/candidate
-COPY --from=build /repo/apps/console/dist /srv/console
+COPY --from=build /repo/client/candidate/dist /srv/candidate
+COPY --from=build /repo/client/console/dist /srv/console
