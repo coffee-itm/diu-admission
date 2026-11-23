@@ -30,15 +30,32 @@ platform edge (TLS) → nginx :80 → Caddy :8080 (container) → api:3000
 - **`VALKEY_PORT=6380`**: port 6379 is held by the VM's own `redis-server`, so the container publishes on 6380 and
   `VALKEY_URL` must match.
 - **`.env` for production**: `NODE_ENV=production`, Supabase URLs, real secrets, real `SMTP_*` (see §5), `S3_*` (see §4),
-  plus `APP_ORIGIN_CANDIDATE=https://<project>.vercel.app` and `APP_ORIGIN_CONSOLE=https://<project>.vercel.app` —
-  both the **same** origin (one project, the console under `/console`), `originOf()` strips the path —
-  `COOKIE_SAME_SITE=strict`, and `CORS_EXTRA_ORIGINS=<each preview origin>`: preview hosts change per commit, and in
-  production an unlisted origin fails the WS check (`ws.ts` → close 4003). Leave `TRUST_PROXY` unset.
-- **Client IP**: the platform edge _appends_ the real browser IP to `X-Forwarded-For`. Caddy must trust its nginx peer
-  (`trusted_proxies` in `infra/caddy/Caddyfile`) or it discards that chain and substitutes its own peer address, which
-  collapses every per-IP rate limit into one bucket. Verify with
-  `docker compose --profile prod exec -T valkey valkey-cli -a "$VALKEY_PASSWORD" --scan --pattern 'diu:rl:*'`:
+  plus the **container** origins the API actually reads — `compose.yaml:40-42` maps `APP_ORIGIN_CANDIDATE` /
+  `APP_ORIGIN_CONSOLE` / `API_ORIGIN` from `CONTAINER_ORIGIN_CANDIDATE`, `CONTAINER_ORIGIN_CONSOLE`,
+  `CONTAINER_API_ORIGIN`. **Setting `APP_ORIGIN_CANDIDATE` in `.env` does nothing in a container** — those lines are
+  the host values for `pnpm dev`. So:
+  - `CONTAINER_ORIGIN_CANDIDATE=https://<project>.vercel.app` (bare origin, no path: it is also the base for the
+    result-portal link and the SEB `startURL`).
+  - `CONTAINER_ORIGIN_CONSOLE=https://<project>.vercel.app/console` (the path is required — it is the base for
+    `/accept-invite` links; `originOf()` strips it before the CORS/WS comparison).
+  - `CONTAINER_API_ORIGIN=https://<project-api-host>` — `verifySeb()` hashes `API_ORIGIN + req.url`, so a LAB exam's SEB
+    Config Key only matches when this is the public host.
+  - `COOKIE_SAME_SITE=strict` (the browser only ever talks to the Vercel origin for `/v1`, so the refresh cookie is
+    first-party), `CORS_EXTRA_ORIGINS=<each preview origin>` (preview hosts change per commit; in production an
+    unlisted origin fails the WS check — `ws.ts` → close 4003), `TRUST_PROXY` unset. Then `./deploy/install.sh`.
+  - Confirm it took: `docker compose --profile prod exec -T api printenv APP_ORIGIN_CANDIDATE APP_ORIGIN_CONSOLE API_ORIGIN`.
+- **Client IP**: the platform edge _prepends_ the real browser IP to `X-Forwarded-For`; Caddy must trust its nginx peer
+  (`trusted_proxies` in `infra/caddy/Caddyfile`) or it discards that chain and substitutes its own peer address.
+  Verify with `docker compose --profile prod exec -T valkey valkey-cli -a "$VALKEY_PASSWORD" --scan --pattern 'diu:rl:*'`:
   the key must end in the caller's public IP, not `172.x`.
+- **KNOWN DEFECT (D-29) — requests arriving through the Vercel rewrite are keyed on Vercel's IP, not the candidate's.**
+  Vercel **appends its own rotating egress address** to `X-Forwarded-For`, and the API resolves the client IP from the
+  **end** of that chain (`TRUST_PROXY=loopback,linklocal,uniquelocal`). Measured 2026-11-23: the edge put the real
+  browser IP at the front, Vercel appended its egress at the end, so `req.ip` was Vercel's — and it rotates, so 6
+  logins from one client produced 3 distinct rate-limit keys. Per-IP limits (login 10/min, register 5/h) and a LAB
+  `ipAllowlist` are therefore effectively unenforced from the Vercel origin. Direct-to-edge traffic (no rewrite) is
+  unaffected. Tracked as **D-29** in `docs/STATUS.md`; fix on the API side (take the client IP from the front of the
+  chain, or have the nginx vhost wrap the platform's value into a header the API trusts).
 - **The VM stops when idle**, and a stopped VM answers 503. Set this VM to stay on before an exam window.
 
 ## 3. Vercel (one project, both SPAs)
@@ -69,7 +86,12 @@ headers per prefix. Change the API host there if the API moves.
 | `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key; empty = widget disabled            |
 | `VITE_API_BASE`           | **leave unset** — the `?? '/v1'` default goes through the rewrite |
 
-Set both variables for **Preview and Production**. `CONSOLE_BASE` is _not_ a project variable: it is inlined in the
+Set both variables for **Preview and Production**. `VITE_TURNSTILE_SITE_KEY` cannot be added with an **empty** value —
+Vercel rejects it (`missing_value`) — so to leave the widget disabled, **do not create the variable at all**; an unset
+`import.meta.env.VITE_TURNSTILE_SITE_KEY` is `undefined`, which is exactly the disabled state the component checks.
+Preview deployments are protected by `ssoProtection` (`all_except_custom_domains`), so a preview URL 302s an
+unauthenticated browser to `sso-api` — verify manually against **production**, or relax protection if previews must be
+shareable. `CONSOLE_BASE` is _not_ a project variable: it is inlined in the
 build command so it can only apply to the console build. Server-side secrets stay on the VM, never here:
 `DATABASE_URL`, `DATABASE_DIRECT_URL`, `APP_ENCRYPTION_KEY`, `JWT_SECRET`, `COOKIE_SECRET`, `SMTP_*`,
 `TURNSTILE_SECRET`, `S3_*`, `VALKEY_URL`.
@@ -80,12 +102,16 @@ candidate shell. The console is online-only by design — do not add a second se
 ### API/edge side
 
 - `.env` per §2. Caddy, `compose.yaml`, `infra/**`, the nginx `location /v1/` path and the API itself: no change.
-- `deploy/diu-admission.conf` sets `proxy_set_header Host $http_x_original_host`, but Vercel sends `X-Forwarded-Host`,
-  not `X-Original-Host`, so rewrite traffic reaches the API with an empty `Host`. Nothing in `server/api` reads `Host`
-  and the Caddy site block matches any host, so this is verify-only on the first preview
-  (`curl -s https://<project>.vercel.app/v1/ready`, then a login). If it does break, add to the vhost
+- **The `X-Original-Host` trap does not fire (measured 2026-11-23).** The vhost sets
+  `proxy_set_header Host $http_x_original_host`, which is what the platform edge sends. Vercel's rewrite was expected to
+  send only `X-Forwarded-Host`, leaving `Host` empty — in practice a rewrite request arrives with **both**
+  `X-Original-Host: diu-admission.abacusai.cloud` and `X-Forwarded-Host: <project>.vercel.app` (the platform edge
+  restores the original host in front of the VM), so `Host` is correct and nothing is empty. Nothing in `server/api`
+  reads `Host` anyway and the Caddy site block matches any host. Keep it as a known hazard: if a future route builds
+  absolute URLs from `Host`, or the platform edge stops restoring `X-Original-Host`, add
   `map $http_x_original_host $diu_host { '' $http_x_forwarded_host; default $http_x_original_host; }` plus
-  `proxy_set_header Host $diu_host;`, then re-run `./deploy/install.sh`.
+  `proxy_set_header Host $diu_host;` to the vhost, then re-run `./deploy/install.sh`. (A new, distinctly named map is
+  safe VM-wide; editing an existing map body silently changes every other vhost.)
 
 ## 4. Object storage
 
@@ -107,9 +133,31 @@ Docker volume, which lives under `/var/lib/docker` — **only `/home/ubuntu` sur
 
 ## 7. Verify
 
-- `curl https://<project>.vercel.app/v1/health` → ok
-- `curl -sI https://<project>.vercel.app/`, `/sw.js`, `/console/`, `/console/assets/<file>` → the CSP, `no-cache` and
-  `immutable` headers from `vercel.json` (`/console/*` must show the console CSP, no `require-trusted-types-for`).
-- `curl https://diu-admission.abacusai.cloud/v1/ready` → `{valkey:true, database:true}`
+```bash
+PROJ=https://<project>.vercel.app
+
+# API behind the rewrite (same-origin HTTP for the browser), then the API direct.
+curl -s $PROJ/v1/health; curl -s $PROJ/v1/ready; curl -s -o /dev/null -w '%{http_code}\n' $PROJ/v1/programs/public
+curl -s https://diu-admission.abacusai.cloud/v1/ready        # {valkey:true, database:true}
+
+# Headers from vercel.json. NOTE: /console/ 308-redirects to /console (trailingSlash:false) — follow it.
+curl -sI $PROJ/            | grep -i content-security-policy   # candidate CSP, require-trusted-types-for present
+curl -s  $PROJ/console -o /dev/null -D- | grep -i content-security-policy   # console CSP, NO require-trusted-types-for
+curl -sI $PROJ/sw.js       | grep -i cache-control             # no-cache
+curl -sI $PROJ/console/assets/<file> | grep -i cache-control   # public, max-age=31536000, immutable
+curl -s $PROJ/ | grep -c '<h1'                                 # prerendered landing: content in the HTML, no JS
+
+# CORS: only the Vercel origin may be echoed; a foreign origin must return no allow-origin.
+curl -si -X OPTIONS $PROJ/v1/auth/login -H "Origin: $PROJ" -H 'Access-Control-Request-Method: POST' | grep -i access-control-allow-origin
+curl -si -X OPTIONS $PROJ/v1/auth/login -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' | grep -i access-control-allow-origin   # absent
+
+# WebSocket origin check (the rewrite cannot upgrade WS). Needs a WS client, e.g. the repo's `ws`:
+#   Vercel origin -> 101; a foreign origin -> close 4003 'origin'.
+```
+
 - Lighthouse → PWA installable; DevTools → Application → Service worker active, `sw.js` served `no-cache`.
-- Log in on candidate + console; start an exam (WS connects to the API host).
+- Log in on candidate + console; DevTools → Network → WS shows `wss://diu-admission.abacusai.cloud/v1/ws` **101** and
+  the console channel `/v1/ws/console` likewise. Refresh cookie `rt_candidate`/`rt_console` is first-party on the Vercel
+  host (`SameSite=Strict`, `Secure`, `Path=/v1/auth`).
+- **Expect rate limits to be wrong from this origin until D-29 is fixed** — see §2. Do not read a rotating
+  `diu:rl:…-<ip>` key as a misconfiguration of the VM.
