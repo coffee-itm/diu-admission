@@ -1,0 +1,41 @@
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces The governance and authority split of the examination pipeline.}}{6}{figure.caption.1}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Business process model of the centralized admission examination.}}{12}{figure.caption.3}%
+\contentsline {figure}{\numberline {3.2}{\ignorespaces Use case model.}}{19}{figure.caption.4}%
+\contentsline {figure}{\numberline {3.3}{\ignorespaces Activity flow of taking the examination.}}{22}{figure.caption.5}%
+\contentsline {figure}{\numberline {3.4}{\ignorespaces Sequence of one examination session, from start to scheduled release.}}{23}{figure.caption.6}%
+\contentsline {figure}{\numberline {3.5}{\ignorespaces Project schedule across the eighteen weeks of the semester.}}{24}{figure.caption.7}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces System architecture.}}{35}{figure.caption.10}%
+\contentsline {figure}{\numberline {4.2}{\ignorespaces Database entity-relationship diagram.}}{37}{figure.caption.11}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {5.1}{\ignorespaces The candidate application: the public landing page and the post-login dashboard.}}{46}{figure.caption.12}%
+\contentsline {figure}{\numberline {5.2}{\ignorespaces The pre-check and integrity declaration that a candidate must accept before a session is created.}}{47}{figure.caption.13}%
+\contentsline {figure}{\numberline {5.3}{\ignorespaces The examination screen: a question in progress, a question already answered, the confirmation shown before a submission is accepted, and the blocking modal a candidate receives when a member of staff sends a warning from the live console. The question map in the right rail distinguishes answered, flagged and untouched questions.}}{48}{figure.caption.14}%
+\contentsline {figure}{\numberline {5.4}{\ignorespaces The end of the candidate journey: the submission receipt, the dashboard in its submitted state, and the result route returning a withheld card with the scheduled release time and no score.}}{49}{figure.caption.15}%
+\contentsline {figure}{\numberline {5.5}{\ignorespaces The candidate account screens: registration and sign in.}}{49}{figure.caption.16}%
+\contentsline {figure}{\numberline {5.6}{\ignorespaces The console sign-in screen and the role-scoped home dashboard.}}{50}{figure.caption.17}%
+\contentsline {figure}{\numberline {5.7}{\ignorespaces The question list in the staff console, showing the filter set and per-row status.}}{51}{figure.caption.18}%
+\contentsline {figure}{\numberline {5.8}{\ignorespaces The live console, showing the session counters, the session table and the alert feed.}}{52}{figure.caption.19}%
+\contentsline {figure}{\numberline {5.9}{\ignorespaces The live console after the examination window has closed, and the same screen in dark mode.}}{52}{figure.caption.20}%
+\contentsline {figure}{\numberline {5.10}{\ignorespaces The analytics screen, rendering role-scoped aggregates from the materialized views.}}{53}{figure.caption.21}%
+\contentsline {figure}{\numberline {5.11}{\ignorespaces The examination list, showing lifecycle status and registered candidates per examination.}}{54}{figure.caption.22}%
+\contentsline {figure}{\numberline {5.12}{\ignorespaces The examination builder, step 1 of 5: the basics and the locked-examination banner that appears once a candidate has started.}}{55}{figure.caption.23}%
+\contentsline {figure}{\numberline {5.13}{\ignorespaces The remaining steps of the examination builder: per-section counts and difficulty mix, the pass and originality thresholds, the security profile with its individual detector switches, and the scheduled result release.}}{55}{figure.caption.24}%
+\contentsline {figure}{\numberline {5.14}{\ignorespaces The examination detail view: resolved configuration, sections and registered candidates.}}{56}{figure.caption.25}%
+\contentsline {figure}{\numberline {5.15}{\ignorespaces The question editor, showing the stem, options, answer key, classification and explanation fields.}}{57}{figure.caption.26}%
+\contentsline {figure}{\numberline {5.16}{\ignorespaces The review queue: questions awaiting a Department Head's decision.}}{57}{figure.caption.27}%
+\contentsline {figure}{\numberline {5.17}{\ignorespaces The integrity screen: flagged sessions with violation type, count and risk band.}}{58}{figure.caption.28}%
+\contentsline {figure}{\numberline {5.18}{\ignorespaces The integrity case detail: time-per-question profile, session evidence panel, hash-chain-verified event timeline including a staff warning, and the decision panel.}}{59}{figure.caption.29}%
+\contentsline {figure}{\numberline {5.19}{\ignorespaces The results screen: ranking review and scheduled release.}}{59}{figure.caption.30}%
+\contentsline {figure}{\numberline {5.20}{\ignorespaces The administration screens: users and roles, the organizational-unit tree, institute settings and the audit log.}}{60}{figure.caption.31}%
+\contentsline {figure}{\numberline {5.21}{\ignorespaces The system health screen, which reports the API, database, hot-state and worker dependencies, and the natural-language query screen, which answers a question over the analytics views through the server-side model rather than through a client-held key.}}{61}{figure.caption.32}%
+\contentsline {figure}{\numberline {5.22}{\ignorespaces The same screens in dark mode, from a separately stepped token set rather than an automatic inversion. The dense tabular screens — the question list, the editor, the review queue, the integrity list and the results table — are the ones a dark palette is most likely to break, which is why they are shown here.}}{62}{figure.caption.33}%
+\contentsline {figure}{\numberline {5.23}{\ignorespaces The component gallery: every component in its states, in both style presets, on one development-only route.}}{63}{figure.caption.34}%
+\contentsline {figure}{\numberline {5.24}{\ignorespaces Automated test results by package: 468 unit tests and 120 integration tests, none failing.}}{67}{figure.caption.36}%
+\contentsline {figure}{\numberline {5.25}{\ignorespaces k6 load test with 500 candidates starting in the same second, before and after the two hot-path fixes.}}{69}{figure.caption.40}%
+\contentsline {figure}{\numberline {5.26}{\ignorespaces Analytics latency and recompute heap at 30,000 results.}}{71}{figure.caption.43}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }

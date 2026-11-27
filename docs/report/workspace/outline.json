@@ -1,0 +1,534 @@
+{
+  "plotting_plan": [
+    {
+      "figure_id": "governance_pipeline",
+      "title": "Governance and Authority Split in the Examination Pipeline",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Visual summary (Block Diagram) of the eight-stage pipeline from question authoring to scheduled result release, showing the boundary between the governance half (authoring, review, approval, bank) and the authority half (paper assembly, session, scoring, release) where the server owns the paper, clock, score, risk and penalty.",
+      "aspect_ratio": "4:1"
+    },
+    {
+      "figure_id": "bpmn_business_process",
+      "title": "Business Process Model of the Centralized Admission Examination",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Visual summary (BPMN Swimlane Diagram) with four lanes — Candidate; Faculty Member, Department Head and Dean; Administrator — covering registration, question authoring and review, exam creation, the exam session, integrity operation and the scheduled result release.",
+      "aspect_ratio": "4:3"
+    },
+    {
+      "figure_id": "usecase_model",
+      "title": "Use Case Model",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Visual summary (UML Use Case Diagram) of five actors and their use cases inside the system boundary, with include and extend relations and the constraint note that no candidate response ever carries the answer key or a withheld result.",
+      "aspect_ratio": "4:3"
+    },
+    {
+      "figure_id": "activity_exam_session",
+      "title": "Activity Flow of Taking the Examination",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Visual summary (UML Activity Diagram) from exam-window check and integrity declaration through session start, the parallel question/heartbeat/integrity/autosave branches, the violation decision, submit and server scoring to the suspended state waiting for the scheduled release.",
+      "aspect_ratio": "3:4"
+    },
+    {
+      "figure_id": "sequence_session",
+      "title": "Sequence of One Examination Session",
+      "plot_type": "diagram",
+      "data_source": "both",
+      "objective": "Visual summary (UML Sequence Diagram) across candidate browser, API, Valkey, Postgres and worker lifelines, covering the start checks, transactional paper build, one-question delivery, the signed-answer autosave loop, the batched 10-second flush, synchronous submit and scoring, and the release transaction.",
+      "aspect_ratio": "3:4"
+    },
+    {
+      "figure_id": "gantt_schedule",
+      "title": "Project Schedule",
+      "plot_type": "plot",
+      "data_source": "idea.md",
+      "objective": "Visual summary (Horizontal Bar Gantt Chart with one row per activity) of ten project activities over the eighteen weeks of the semester, showing design overlapping the start of implementation, test activity starting mid-project, and deployment and documentation occupying the final weeks.",
+      "aspect_ratio": "3:2"
+    },
+    {
+      "figure_id": "system_architecture",
+      "title": "System Architecture",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Visual summary (Deployment Architecture Diagram) of the running topology: two Vercel-hosted single-page applications on separate origins, the Docker-hosted API and worker behind an nginx ingress and a Caddy API edge on a cloud VM, Supabase PostgreSQL reached through its connection pooler, Valkey for hot session state, object storage and the server-side SMTP and AI providers.",
+      "aspect_ratio": "4:3"
+    },
+    {
+      "figure_id": "er_diagram",
+      "title": "Database Entity-Relationship Diagram",
+      "plot_type": "diagram",
+      "data_source": "idea.md",
+      "objective": "Visual summary (Entity-Relationship Diagram in crow's-foot notation) of the identity, org, question-bank, exam, session, integrity, result and system entity groups, marking the three uniqueness rules that carry the design, the append-only hash-chained tables, and the answer-key column that no candidate code path may select.",
+      "aspect_ratio": "3:4"
+    },
+    {
+      "figure_id": "test_results",
+      "title": "Automated Test Results by Package",
+      "plot_type": "plot",
+      "data_source": "experimental_log.md",
+      "objective": "Visual summary (Horizontal Bar Chart) of the automated test count per package: 468 unit tests across eleven packages plus the 120-case integration suite, all passing with zero failures, with the integration suite distinguished because it runs against real PostgreSQL and real Valkey.",
+      "aspect_ratio": "3:2"
+    },
+    {
+      "figure_id": "load_test",
+      "title": "Load Test Latency and Exam-Start Time Across Four Runs",
+      "plot_type": "plot",
+      "data_source": "experimental_log.md",
+      "objective": "Visual summary (Line Chart plus Bar Chart, two panels) showing per-request p95 latency for question fetch and autosave against the separately scaled exam-start p95 across the four k6 runs, so the effect of moving exposure counters out of PostgreSQL and of raising the database pool is visible.",
+      "aspect_ratio": "3:2"
+    },
+    {
+      "figure_id": "scale_benchmarks",
+      "title": "Analytics Latency and Recompute Heap at Thirty Thousand Results",
+      "plot_type": "plot",
+      "data_source": "experimental_log.md",
+      "objective": "Visual summary (Two-Panel Bar Chart on a Logarithmic Axis) comparing the worst analytics endpoint p95 and the materialized-view refresh against the one-second target, beside the peak heap of three paged recompute runs against the V8 heap limit of the production API container.",
+      "aspect_ratio": "3:2"
+    }
+  ],
+  "intro_related_work_plan": {
+    "introduction_strategy": {
+      "hook_hypothesis": "A university-wide admission aptitude score is only useful if it is comparable across programs and defensible when a candidate disputes it, and both properties come from the examination system rather than from the questions.",
+      "problem_gap_hypothesis": "Daffodil International University admits applicants to thirteen programs across five faculties and thirteen departments, but admission testing is run per department on paper or with ad-hoc online forms, so scores are not comparable, the paper circulates between shifts, there is no governed question bank, and there is no evidence trail behind a suspicion of cheating.",
+      "search_directions": [
+        "Find published work on the design of centralized or institution-wide computer-based admission and aptitude testing, and on the threat models those systems face",
+        "Find literature establishing why server-authoritative timing, paper control and scoring are necessary in an online examination system, rather than client-enforced ones",
+        "Identify studies and standards on question-bank governance, item review workflows, versioning and item statistics such as difficulty and discrimination",
+        "Find work on online proctoring detection methods, their measured effectiveness, and the published evidence on the limits of browser-based detection",
+        "Find studies on scheduled, simultaneous result release in high-stakes assessment and on why instant results are withheld"
+      ]
+    },
+    "related_work_strategy": {
+      "overview": "Two clusters carry the comparison. The first is the assessment-literature cluster: how educational measurement establishes comparability, item quality and defensibility in high-stakes testing, which motivates governance over the question bank and comparability of scores. The second is the systems cluster: how existing online examination and proctoring platforms enforce timing, paper control, integrity detection and result release, and where their enforcement lives (client, server, or an operating-system-level lockdown client). The comparison shows that existing tools each solve part of the problem — a lockdown browser, or a test-delivery system, or a proctoring detector — while this project's contribution is the composition: one governed bank, one server-authoritative engine, and one integrated integrity-and-release pipeline designed for a whole university's admission test.",
+      "subsections": [
+        {
+          "subsection_title": "2.1 Computer-Based and Centralized Admission Testing",
+          "methodology_cluster": "Educational measurement and institution-wide test delivery",
+          "sota_investigation_mission": "Identify published work on centralized, institution-wide computer-based aptitude and admission testing, on establishing score comparability across programs or cohorts, and on the design constraints that high-stakes delivery imposes.",
+          "limitation_hypothesis": "This literature establishes why comparability and defensibility matter and what properties a test must have, but treats the delivery platform as an assumption rather than describing an architecture that provides those properties.",
+          "limitation_search_queries": [
+            "centralized computer-based admission testing university comparability of scores",
+            "high-stakes computer-based assessment design constraints reliability validity",
+            "equating and comparability across test forms in large-scale assessment"
+          ],
+          "bridge_to_our_method": "This project takes the required properties — comparability, controlled conditions, defensibility — and supplies the architecture that delivers them for thirteen divergent programs from one governed bank."
+        },
+        {
+          "subsection_title": "2.2 Question Bank Governance and Item Review Workflows",
+          "methodology_cluster": "Item banking, peer review and psychometric quality control",
+          "sota_investigation_mission": "Identify published work and standards on item banking, multi-stage peer review of items, version control of approved items, and the use of item difficulty and discrimination statistics for bank health.",
+          "limitation_hypothesis": "This literature defines review workflows and quality metrics but generally assumes a dedicated psychometric team and long review cycles, and does not describe a workflow that a university's own teaching staff can operate under department, head and dean approval with hard immutability.",
+          "limitation_search_queries": [
+            "item banking review workflow quality control higher education",
+            "item difficulty discrimination index bank health monitoring",
+            "test item versioning immutability approved item reuse"
+          ],
+          "bridge_to_our_method": "This project implements a three-stage approval workflow with immutable approved versions and computed item statistics, so a teaching-staff-written bank stays auditable without a psychometric team."
+        },
+        {
+          "subsection_title": "2.3 Server-Authoritative Examination Engines and Paper Control",
+          "methodology_cluster": "Test-delivery architecture, timing authority and content protection",
+          "sota_investigation_mission": "Identify published descriptions and standards of online test-delivery architectures, on why the server must own the clock, the paper and the score, and on the delivery patterns used to prevent a whole paper from being retrieved at once.",
+          "limitation_hypothesis": "Existing systems establish server authority in principle and in standards documents, but published descriptions rarely connect the architectural choices to the measured behaviour under a realistic simultaneous start or disconnected candidate.",
+          "limitation_search_queries": [
+            "server authoritative timed online examination architecture clock synchronization",
+            "one question at a time delivery paper scraping prevention online exam",
+            "offline resilience autosave online assessment session resume"
+          ],
+          "bridge_to_our_method": "This project makes server authority a contract-level property — the candidate response schemas physically lack the answer key — and reports the measured latency and failure behaviour of the resulting hot path under a simultaneous 500-candidate start."
+        },
+        {
+          "subsection_title": "2.4 Online Proctoring and the Limits of Browser-Based Detection",
+          "methodology_cluster": "Proctoring modalities, detection signals and lockdown clients",
+          "sota_investigation_mission": "Identify published work evaluating live, recorded, AI-assisted and lockdown-client (Safe Exam Browser type) proctoring; the signals used; and the evidence on what browser-level detection cannot prevent, including a second device.",
+          "limitation_hypothesis": "The evidence is clear that browser-based detection records rather than prevents, and that operating-system-level lockdown is required to close the second-device gap — but published systems tend to present detection as the solution rather than stating the boundary, and few connect detection to a server-enforced penalty policy with a durable evidence chain.",
+          "limitation_search_queries": [
+            "online proctoring effectiveness comparison lockdown browser AI proctoring",
+            "academic integrity detection browser-based proctoring limitations second device",
+            "Safe Exam Browser lockdown evidence academic integrity evaluation"
+          ],
+          "bridge_to_our_method": "This project states the boundary explicitly, separates the two security profiles for it — operating-system lockdown in a lab and detect-then-penalize remotely — and makes the server the sole judge of every penalty from a hash-chained event log."
+        }
+      ]
+    }
+  },
+  "section_plan": [
+    {
+      "section_title": "1. Introduction",
+      "subsections": [
+        {
+          "subsection_title": "1.1 Background",
+          "content_bullets": [
+            "Daffodil International University admits applicants to 13 programs across 5 faculties and 13 departments.",
+            "Admission aptitude testing is run per department, on paper or through ad-hoc online forms, so a candidate who applies to two programs sits two unrelated tests and cannot be placed on a common scale.",
+            "A paper test circulates between shifts; a general online form can be re-entered, refreshed or answered by a second person with no record.",
+            "State the consequence: no university-wide merit list and no defensible score when a candidate disputes a result.",
+            "Introduce the response: one centralized, server-authoritative online examination with a governed question bank and recorded integrity evidence."
+          ],
+          "citation_hints": [
+            "an authoritative source on the university's program and faculty structure or admission process",
+            "an educational-measurement source on comparability and defensibility in high-stakes assessment"
+          ]
+        },
+        {
+          "subsection_title": "1.2 Motivation",
+          "content_bullets": [
+            "Four observations: incomparable scores; unprotected physical and digital papers; ungoverned question reuse with no verified answer key; and no evidence when cheating is suspected.",
+            "Why this is an Information Technology and Management problem: it requires process redesign across three staff roles, information-systems design (bank, exam engine, session store, release), and deliberate management of trust and consequences.",
+            "Why the timing is right: web platforms can now hold a secure, timed examination at university scale, and the institution already has the staff structure needed for review."
+          ],
+          "citation_hints": [
+            "a source on examination security or the threat model of online assessment"
+          ]
+        },
+        {
+          "subsection_title": "1.3 Objectives",
+          "content_bullets": [
+            "Analyse the admission aptitude process and derive the requirements of one centralized platform.",
+            "Design and implement a governed question bank with three-stage approval and immutable versioned questions.",
+            "Design and implement a server-authoritative exam engine: server-built papers, one-question delivery, an immovable clock, and autosave that survives a disconnect.",
+            "Design and implement a multi-vector integrity system that detects, records and penalizes from the server with durable evidence.",
+            "Design and implement scheduled mass result release with role-scoped analytics and merit lists.",
+            "Deploy the system and verify it with automated, end-to-end and load testing against stated targets."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "1.4 Expected Outcomes",
+          "content_bullets": [
+            "A deployed REST and WebSocket API with a generated contract, role-based authorization, and an audit record on every staff write.",
+            "A candidate application and a staff console, both released, theme-aware and usable at 360 px.",
+            "A working chain from a drafted question to a released result, demonstrated end to end.",
+            "A test suite with measured counts and a stated, measured outcome for each non-functional target.",
+            "An honest statement of what was not measured and what a browser cannot prevent."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "1.5 Report Layout",
+          "content_bullets": [
+            "Chapter 1 introduction; Chapter 2 background; Chapter 3 requirement specification; Chapter 4 design specification; Chapter 5 implementation and testing; Chapter 6 conclusion and future scope.",
+            "References and Appendix A follow."
+          ],
+          "citation_hints": []
+        }
+      ]
+    },
+    {
+      "section_title": "2. Background",
+      "subsections": [
+        {
+          "subsection_title": "2.1 Introduction to the Problem Domain",
+          "content_bullets": [
+            "Describe the admission examination domain: a high-stakes, once-per-candidate, institution-wide aptitude test with multiple simultaneous applicants and a single scheduled release.",
+            "Explain the five default sections of the aptitude paper and the program-to-department-to-faculty mapping that makes one paper serve thirteen programs.",
+            "Introduce the architectural principles the design rests on: client-server separation with a stateless REST interface, token-based authentication, a layered separation of presentation, business services and data access, and an iterative development life cycle.",
+            "State the two defining invariants of the domain: the answer key must never reach the candidate, and a withheld result must never be readable."
+          ],
+          "citation_hints": [
+            "Fielding (Architectural Styles and the Design of Network-based Software Architectures) for REST",
+            "Jones, Bradley and Sakimura (JSON Web Token, RFC 7519) for token-based authentication",
+            "Fowler (Patterns of Enterprise Application Architecture) for layering",
+            "Sommerville (Software Engineering) and Pressman and Maxim (Software Engineering: A Practitioner's Approach) for the life cycle"
+          ]
+        },
+        {
+          "subsection_title": "2.2 Comparative Studies",
+          "content_bullets": [
+            "Compare four approaches a university could take: paper or OMR per department; a general-purpose form or survey tool; separate commercial test-delivery and lockdown-browser tooling; and ad-hoc replacement of all four by this project.",
+            "Compare across the features that matter here: comparability of the score across programs, governed and versioned question banking, server-held timing, answer-key secrecy, integrity detection with durable evidence, server-decided penalties, scheduled simultaneous release, role-scoped analytics, and cost.",
+            "Present the comparison as a table and state the conclusion: existing options each cover part, and none composes governance, authority and integrated integrity for one university-wide admission test."
+          ],
+          "citation_hints": [
+            "a survey or evaluation of existing online examination and proctoring platforms"
+          ]
+        },
+        {
+          "subsection_title": "2.3 Scope of the Project",
+          "content_bullets": [
+            "In scope: identity and accounts; the question bank with three-stage approval; centralized exam definition and scheduling; candidate registration and the exam session; the integrity engine with both security profiles; the live console; results, merit lists and scheduled release; role-scoped analytics; server-side AI assistance; and the operational layer of backups, monitoring and audit.",
+            "Platforms: two React single-page applications, one REST plus WebSocket API, one worker process.",
+            "Languages: English throughout the interface and the report.",
+            "Out of scope and stated as such: SMS delivery behind a provider interface; any payment or fee collection; integration with the university's student records system; identity documents or biometric verification; and admission decisions, which remain with the university."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "2.4 Challenges",
+          "content_bullets": [
+            "Comparability: one paper must serve thirteen programs of very different character without becoming trivially easy for one and unreachable for another.",
+            "Concurrency: many candidates start in the same second, and a candidate may only ever have one attempt.",
+            "Disconnection: a candidate's network will drop, and the platform must neither lose answers nor grant an unlimited extension.",
+            "Answer-key secrecy: the correct option lives in the database, so secrecy must be a property of the response contract rather than a behaviour of one handler.",
+            "Result timing: an instant result is a leak and an unfairness; the platform must withhold and release on a schedule.",
+            "Proctoring honesty: a browser can detect but cannot prevent a second device, so the design must not claim prevention.",
+            "Hot-path performance: the exam start and the autosave path are the two places where a design mistake becomes visible in the first minute of a real exam.",
+            "Deployment reality: managed database, containerized API, and an edge that terminates TLS before reaching the host."
+          ],
+          "citation_hints": []
+        }
+      ]
+    },
+    {
+      "section_title": "3. Requirement Specification",
+      "subsections": [
+        {
+          "subsection_title": "3.1 Business Process Modeling",
+          "content_bullets": [
+            "Present the business process across four lanes: Candidate; Faculty Member, Department Head and Dean; Administrator.",
+            "Follow the flow from candidate registration and email verification through question authoring, department review and dean approval, exam creation, the exam session, administrator operation of the live console, and the scheduled release.",
+            "Explain the control points: only an approved question may be served; only the server may score; only the release transaction may unlock a result.",
+            "Reference Figure 3.1."
+          ],
+          "citation_hints": [
+            "Object Management Group (Business Process Model and Notation, BPMN)"
+          ]
+        },
+        {
+          "subsection_title": "3.2 Requirement Collection and Analysis",
+          "content_bullets": [
+            "Describe how requirements were collected: study of the university's admission process across faculties and departments, review of the department's own project template and prior reports, comparison of existing examination platforms, and repeated review of working versions of the system.",
+            "State that requirements are identified by stable feature identifiers grouped by area: identity, question bank, exam management, candidate experience, results and release, live console, analytics, and administration.",
+            "Present the functional requirements as a numbered table with identifiers, description and priority.",
+            "Present the non-functional requirements as a table covering performance, security, data integrity, usability, compatibility, maintainability, scalability and availability, each with the concrete target that Chapter 5 tests against."
+          ],
+          "citation_hints": [
+            "a software-requirements engineering source for functional versus non-functional requirement classification"
+          ]
+        },
+        {
+          "subsection_title": "3.3 Use Case Modeling and Description",
+          "content_bullets": [
+            "Present the five actors: Candidate, Faculty Member, Department Head, Dean and Administrator, with their scope (university, faculty or department) as the difference between the two dean-shaped roles.",
+            "Present the use case diagram with include and extend relations, and the constraint note that no candidate response carries the answer key or a withheld result.",
+            "Give two written use case narratives in full: 'Sit the examination' (candidate) and 'Approve a question' (department head then dean), each with precondition, main flow, alternative flow and postcondition.",
+            "Reference Figure 3.2."
+          ],
+          "citation_hints": [
+            "Object Management Group (Unified Modeling Language, UML)"
+          ]
+        },
+        {
+          "subsection_title": "3.4 Activity Diagram",
+          "content_bullets": [
+            "Present the activity flow of taking the examination: window check, pre-check (camera if required, fullscreen, network), integrity declaration, session start, then the parallel branches for question delivery, heartbeat, integrity detection and autosave.",
+            "Show the violation decision as a branch: the server recounts from the event chain and applies the policy — warn, terminate or disqualify.",
+            "Show the deadline and submit paths converging on server scoring and a withheld result, then a suspended state until the release instant.",
+            "Explain the reconnect decision branch: inside the window the candidate resumes; outside it, the session is disqualified.",
+            "Reference Figure 3.3."
+          ],
+          "citation_hints": [
+            "Object Management Group (Unified Modeling Language, UML)"
+          ]
+        },
+        {
+          "subsection_title": "3.5 Sequence Diagram",
+          "content_bullets": [
+            "Present the message exchange for one session across the candidate browser, the API, the hot-state store, the database and the worker.",
+            "Cover the start checks, the transactional paper build with the paper snapshot and deadline, the one-question delivery, the signed-answer autosave loop with acknowledgements, the batched periodic flush, the synchronous flush and scoring on submit, and the release transaction with its email fan-out.",
+            "State the guarantee the sequence enforces: no response on a candidate route contains the correct-option flag or an explanation, and a withheld result returns a 403.",
+            "Reference Figure 3.4."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "3.6 Gantt Chart",
+          "content_bullets": [
+            "Present the schedule over the eighteen weeks of the semester, September to December 2026.",
+            "Note the overlaps that actually happened: design overlapping the start of implementation, testing beginning mid-project and running to the end, deployment and hardening in the last weeks before documentation.",
+            "Reference Figure 3.5."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "3.7 SWOT Analysis",
+          "content_bullets": [
+            "Strengths: one governed bank serving thirteen programs; server authority that makes the score defensible; integrated integrity with durable evidence; scheduled simultaneous release; a shared pure-domain contract; measurable quality gates.",
+            "Weaknesses: no live exam has yet been run at full scale; the two-thousand-candidate load target and the deadline submission storm are unmeasured; browser-based detection records rather than prevents; the lab security profile depends on the university installing and supervising a lockdown client.",
+            "Opportunities: reuse for any university-wide aptitude or placement test; item statistics improving the bank over time; the same engine for other institutions.",
+            "Threats: a candidate with a second device and an AI model in remote mode; infrastructure dependence on a managed database provider; institutional adoption requiring coordination across thirteen departments; and the temptation to overstate what proctoring achieves."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "3.8 Design Requirements",
+          "content_bullets": [
+            "Present the design requirements as a table: programming languages, frameworks and libraries on client and server, database and extensions, cache and queue, object storage, email, AI provider, runtime and container base images, development and deployment operating systems, client devices and browsers, and development hardware.",
+            "State the version and licence position of each: an open-source stack throughout."
+          ],
+          "citation_hints": [
+            "official documentation of each framework and platform named in the table"
+          ]
+        },
+        {
+          "subsection_title": "3.9 Financial Plan",
+          "content_bullets": [
+            "Explain that the plan is derived from the components the codebase actually uses rather than from a commercial revenue model.",
+            "3.9.1 Project Budget Breakdown: a table costing AI model API usage, server infrastructure, domain registration, database maintenance and supporting tools (object storage, transactional email, monitoring), with the estimate for each and the assumption behind it, in Bangladeshi Taka at a stated exchange rate.",
+            "3.9.2 Cost-Benefit Analysis: compare the running cost against the institutional saving from replacing paper-based testing, invigilation and manual marking across the admission cycle, and state the assumptions.",
+            "3.9.3 Funding Sources: institutional budget, faculty or department provision, and the free service tiers used during development.",
+            "Label every figure an estimate prepared for planning, and state the planning exchange rate."
+          ],
+          "citation_hints": []
+        }
+      ]
+    },
+    {
+      "section_title": "4. Design Specification",
+      "subsections": [
+        {
+          "subsection_title": "4.1 Front-End Design",
+          "content_bullets": [
+            "Two applications on separate origins: a small, locked-down candidate application and a richer staff console, isolated so cookies and content security policy cannot leak across them.",
+            "A token-driven design system: semantic tokens only, with a modern and an institutional preset and light, dark and system modes, so the visual style can change without rewriting screens.",
+            "Candidate application design: a calm, distraction-free exam layout with section tabs, a server-synced timer, a question card, a question grid and a footer for previous, flag, clear and next; large tap targets and high contrast on the exam screen itself.",
+            "Staff console design: a role-filtered collapsible sidebar, a command palette, breadcrumbs, a scope switcher, data tables and filter chips.",
+            "Reference the candidate screens captured from the running application."
+          ],
+          "citation_hints": [
+            "Web Content Accessibility Guidelines (WCAG) 2.2 for the accessibility requirements"
+          ]
+        },
+        {
+          "subsection_title": "4.2 Back-End Design",
+          "content_bullets": [
+            "Present the architectural principles: server authority over time, paper, score, risk and penalty; a stateless API so any replica may serve any request; durable state off the application host; hot session state in a fast store; a single shared pure-domain package; everything in containers; and defence in depth.",
+            "Describe the module decomposition of the API: authentication, users, org units, questions, sessions, integrity, live console, exams, registrations, results, release, analytics, AI, settings, files and health.",
+            "Present the system architecture diagram and explain each tier, the TLS boundary and why the host holds no certificate.",
+            "Present the database design: the entity groups (identity and org, question bank, exams and sessions, results and integrity, system), UUIDv7 primary keys, the constraints that carry the design, the append-only hash-chained tables, row-level security as the last line, and the materialized views behind analytics.",
+            "Reference Figures 4.2 and 4.3."
+          ],
+          "citation_hints": [
+            "a source on database normalization and constraints, and the official documentation of the ORM and database"
+          ]
+        },
+        {
+          "subsection_title": "4.3 Interaction Design and UX",
+          "content_bullets": [
+            "Plain language instead of internal state names: the candidate sees a sentence, never a status code.",
+            "Numbered instructions and explicit feedback at every step, with errors shown next to the field that caused them.",
+            "The exam screen's deliberate restrictions: no motion beyond a state change, a visible watermark, blocked clipboard and context menu, and a keyboard path for answering.",
+            "Reconnect and warning treatment: a clear reconnect screen, an announced warning, and an unmistakable terminated state.",
+            "Error prevention: disabling actions while a request is in flight, confirming submission with the counts of answered, unanswered and flagged questions.",
+            "Accessibility: keyboard operation throughout, visible focus, contrast in both modes, and announcements at the timer's milestones."
+          ],
+          "citation_hints": [
+            "Nielsen's usability heuristics or a comparable interaction-design source",
+            "WCAG 2.2 on contrast, focus visibility and status announcements"
+          ]
+        },
+        {
+          "subsection_title": "4.4 Implementation Requirements",
+          "content_bullets": [
+            "Present the implementation requirements as a table: component, chosen technology, and the purpose it serves — client frameworks, build tooling, state and form libraries, charting, the server framework and validation layer, the ORM and database, the cache and queue, object storage, the test tooling for each layer, version control and continuous integration, and the deployment and monitoring stack.",
+            "State the container base images, the non-root runtime user, and the resource limits each service runs under."
+          ],
+          "citation_hints": [
+            "official documentation of each tool named in the table"
+          ]
+        }
+      ]
+    },
+    {
+      "section_title": "5. Implementation and Testing",
+      "subsections": [
+        {
+          "subsection_title": "5.1 Implementation of Database",
+          "content_bullets": [
+            "The schema is defined in code and applied through versioned migrations, so the same schema reaches every environment.",
+            "Present a table of the implemented tables grouped by module, with the purpose of each group.",
+            "Describe the constraints that carry the design: one registration per exam and candidate; one session per registration, which is the single-attempt rule; one result per session; checks on percentages and statuses; and a check that the deadline is later than the start.",
+            "Describe the append-only, hash-chained event and audit tables, and the insertion-only privilege granted to the application role.",
+            "Describe the database-level hardening: a dedicated schema, separate owner and runtime roles, a read-only role for AI analysis, and row-level security as a deny-by-default last line."
+          ],
+          "citation_hints": [
+            "official documentation of the ORM, the migration tool and the managed database"
+          ]
+        },
+        {
+          "subsection_title": "5.2 Implementation of Front-End Design",
+          "content_bullets": [
+            "Describe the routing and layout implementation of both applications, and the role-aware navigation of the console.",
+            "Describe the shared component library and the token pipeline that switches style and colour mode without touching screens.",
+            "Present screenshots of the implemented screens from the running application, grouped by role, with a caption describing what each screen shows.",
+            "Note the responsive behaviour at 360 px and the accessibility attributes carried on every interactive element."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "5.3 Implementation of Interactions",
+          "content_bullets": [
+            "How the client talks to the API: typed contracts shared with the server, automatic token refresh, and a clock offset derived from the server's time on every message.",
+            "The autosave path: a message per change, acknowledged by sequence number, queued locally while offline and replayed on reconnect, with the server ignoring any sequence it has already seen.",
+            "The WebSocket channel and its fallback, and the single-active-socket rule that makes a second device visible.",
+            "How the integrity detectors report, and why the client's own counters are never trusted.",
+            "How the server-side AI features are reached, and why no AI call is made from the browser."
+          ],
+          "citation_hints": [
+            "the WebSocket protocol specification"
+          ]
+        },
+        {
+          "subsection_title": "5.4 Testing Implementation",
+          "content_bullets": [
+            "Four test layers and what each can prove: unit tests for the pure domain rules; integration tests against a real database and a real cache with only the AI provider and the bot-check mocked; end-to-end browser journeys including accessibility audits; and load tests with a purpose-built harness that registers candidates and then simulates them.",
+            "State that the integration suite refuses to run against the production database because it recreates the schema, and how that guard works.",
+            "Describe the golden-path journeys: the candidate journey, the question approval journey, exam operations with the live console, the release journey, and the webcam journey.",
+            "Describe the two benchmarks that exist for the paths unit tests cannot cover: analytics over thirty thousand results and result recomputation over thirty thousand results."
+          ],
+          "citation_hints": [
+            "official documentation of the test runners and the browser automation framework"
+          ]
+        },
+        {
+          "subsection_title": "5.5 Test Results and Reports",
+          "content_bullets": [
+            "Report the unit results by package as a table and as a figure: 468 tests across eleven packages, none failing.",
+            "Report the integration result: 120 cases in ten files, 120 passed, in about 110 seconds, against real PostgreSQL and real Valkey.",
+            "Report coverage of the pure domain package: 100 per cent of statements, 100 per cent of functions and lines, 98.84 per cent of branches.",
+            "Report the load results as a table and a figure across the four runs, naming the two defects the runs exposed, and place each measured value against its stated target in a target-versus-measured table that also lists honestly the targets that were not measured.",
+            "Report the two scale benchmarks: analytics at thirty thousand results with the worst endpoint p95 and the view refresh time, and result recomputation with the peak heap of the paged runs against the container's heap limit, including the out-of-memory failure of the pre-fix unpaged behaviour.",
+            "Present a table of the representative test cases with input, expected output, actual output and status.",
+            "Report the deployment verification: the health and readiness responses, a real WebSocket upgrade, the full registration-through-login round trip, and the cross-origin behaviour.",
+            "List the defects found by testing and the fix for each, because the defects are the evidence that the tests do work.",
+            "State the known gaps at the time of writing: object storage still pointing at a development-only service, the email driver not delivering in the local stack, and the host being stopped when idle — and the three targets that remain unmeasured."
+          ],
+          "citation_hints": []
+        }
+      ]
+    },
+    {
+      "section_title": "6. Conclusion and Future Scope",
+      "subsections": [
+        {
+          "subsection_title": "6.1 Discussion and Conclusion",
+          "content_bullets": [
+            "Restate each Chapter 1 objective and state whether it was met, with the evidence for it.",
+            "State the contribution in one paragraph: a composed system in which one governed question bank, one server-authoritative engine and one integrated integrity-and-release pipeline together make a university-wide aptitude examination comparable and defensible.",
+            "Discuss what the measurements establish: the hot path is fast enough at the tested scale, the pure rules are exhaustively tested, and the secrecy constraints are enforced by contract and verified by test.",
+            "State the limitations without softening them: a browser detects rather than prevents; the largest load target and the deadline submission storm are unmeasured; the lab profile requires institutional deployment of a lockdown client; and no live exam has yet been run.",
+            "State what the project learned that a design document would not have taught: which single change actually moved the performance, why the constraint mattered more than the handler, and how much of the work is confirming the interface manually."
+          ],
+          "citation_hints": []
+        },
+        {
+          "subsection_title": "6.2 Scope for Future Developments",
+          "content_bullets": [
+            "Complete the two unmeasured performance targets on staging hardware sized for the expected concurrency: the two-thousand-candidate simultaneous start and the deadline submission storm, and measure the result release of thirty thousand candidates.",
+            "Roll out the lab security profile with the lockdown client and a supervised campus lab, and measure it against the remote profile.",
+            "Add shown-work or numeric-entry question types for subjects where an option-only paper is insufficient.",
+            "Add short-message notification behind the same provider interface that email already uses, for candidates without reliable email access.",
+            "Add the university's student records system as a source of applicant data, so registration does not need re-entry.",
+            "Use accumulated item statistics to tune the bank and to detect weak or ambiguous items automatically.",
+            "Extend the same engine to other institution-wide tests, such as placement or scholarship examinations.",
+            "Measure the candidate bundle size against the stated budget and add a low-bandwidth mode for candidates on constrained mobile connections."
+          ],
+          "citation_hints": []
+        }
+      ]
+    }
+  ]
+}

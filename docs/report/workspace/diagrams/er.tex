@@ -1,0 +1,323 @@
+% ============================================================================
+%  er.tex - Entity-Relationship diagram (30 tables, schema app)
+%  DIU Admission: from the organisation tree to the released result.
+%
+%  Source: server/db/src/schema.ts (exact tables, columns and constraints) and
+%  rebuild_plan S8.1-S8.3. Every table in the schema appears as an entity. Each
+%  entity shows its primary key, its foreign keys and the columns that carry the
+%  relationship; its remaining columns are omitted here and described in the
+%  Chapter 4 table descriptions.
+%
+%  Build:  pdflatex er.tex
+%          pdftoppm -r 200 -png er.pdf er
+%
+%  SIZE: natural 15.4 x 18.6 cm. At the report's 15.3 cm text width the scale
+%  is 0.99, so entity names print at ~7.9 pt and column lines at ~7.8 pt.
+%
+%  CARDINALITY: written as text, never as a crow's foot.
+%    1  exactly one     N  one or more     1:N  one or more     0..1  zero or one
+%  U marks a uniqueness rule the database enforces. The three that matter:
+%    registrations  U(exam_id, candidate_id)  one registration per exam
+%    sessions       registration_id UNIQUE    one session per registration
+%    results        session_id UNIQUE         one result per session
+%
+%  A DOUBLE BORDER marks an append-only, hash-chained table (session_events,
+%  audit_logs). UPDATE and DELETE are blocked by trigger and grant, and every row
+%  carries prev_hash and hash.
+%
+%  A DAGGER marks question_options.is_correct, the answer key, which lives in a
+%  table of its own: no candidate route selects it, and the candidate response
+%  schemas have no field for it (S8.3).
+%
+%  A COLUMN ENDING IN _id IS A FOREIGN KEY to the table of that name. That rule
+%  covers staff_scopes, refresh_tokens, otp_codes, invitations,
+%  candidate_profiles, question_reviews, question_comments, session_answers,
+%  notifications and ai_jobs, whose edges are deliberately not drawn so the main
+%  chain stays readable. Also not drawn, for the same reason:
+%    questions.parent_id   version chain (the version column shows it)
+%    sessions.exam_id, sessions.candidate_id   reached through registrations
+%    results.exam_id / candidate_id / program_id, integrity_reviews.session_id
+%    (the integrity edge IS drawn), audit_logs.actor_id, result_releases
+%    .executed_by, notifications.user_id / exam_id, invitations.invited_by
+%    staff_scopes.faculty_id / department_id, staff_scopes, and the reference
+%    from results.reviewer_id.
+%  The five materialised views of S8.5 are views over these tables, not tables,
+%  so they are not drawn.
+%
+%  No two edges cross: each cross-column route owns a private lane, and the
+%  exam services share one riser.
+% ============================================================================
+\documentclass[border=6pt,tikz]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric,calc}
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{5B6773}
+\definecolor{accent}{HTML}{1A4D8F}
+\definecolor{orgfill}{HTML}{F3F5F7}
+\definecolor{keyfill}{HTML}{EAF1FA}
+
+\tikzset{
+  ent/.style    = {rectangle, draw=ink, line width=0.55pt, fill=white,
+                   align=left, text width=2.62cm, font=\footnotesize,
+                   inner sep=2pt, rounded corners=1.5pt},
+  orgent/.style = {ent, fill=orgfill},
+  keyent/.style = {ent, fill=keyfill},
+  chain/.style  = {ent, double, double distance=1.1pt, line width=0.4pt},
+  rel/.style    = {draw=ink!70, line width=0.5pt},
+  card/.style   = {font=\scriptsize, text=muted, fill=white, inner sep=0.6pt},
+  head/.style   = {font=\small\bfseries, text=accent, inner sep=0pt},
+  note/.style   = {font=\scriptsize, text=muted, align=left, inner sep=0pt},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ===========================================================================
+% COLUMN HEADERS
+% ===========================================================================
+\node[head] at (1.78,0.45) {Organisation, identity};
+\node[head] at (6.06,0.45) {Question bank};
+\node[head] at (10.20,0.45) {Exams, sessions};
+\node[head] at (15.10,0.45) {Results, system};
+
+% ===========================================================================
+% COLUMN 1  x = 1.78
+% ===========================================================================
+\node[orgent] (fac) at (1.78,-1.00)
+  {\textbf{faculties}\\[1.4pt]id \textperiodcentered{} code\textsuperscript{U} \textperiodcentered{} name};
+\node[orgent] (dep) at (1.78,-2.70)
+  {\textbf{departments}\\[1.4pt]faculty\_id \textperiodcentered{} code};
+\node[orgent] (pro) at (1.78,-4.15)
+  {\textbf{programs}\\[1.4pt]department\_id \textperiodcentered{} code};
+\node[keyent] (usr) at (1.78,-6.35)
+  {\textbf{users}\\[1.4pt]email\textsuperscript{U} \textperiodcentered{} role\\
+   status};
+\node[orgent] (scp) at (1.78,-8.05)
+  {\textbf{staff\_scopes}\\[1.4pt]user\_id \textperiodcentered{} scope\_type};
+\node[orgent] (cpr) at (1.78,-9.85)
+  {\textbf{candidate\_profiles}\\[1.4pt]user\_id (PK)\\
+   program\_id};
+\node[orgent] (rtk) at (1.78,-11.45)
+  {\textbf{refresh\_tokens}\\[1.4pt]user\_id \textperiodcentered{} family\_id};
+\node[orgent] (otp) at (1.78,-12.90)
+  {\textbf{otp\_codes}\\[1.4pt]user\_id \textperiodcentered{} purpose};
+\node[orgent] (inv) at (1.78,-14.30)
+  {\textbf{invitations}\\[1.4pt]email \textperiodcentered{} role \textperiodcentered{} scope};
+
+% ===========================================================================
+% COLUMN 2  x = 5.98
+% ===========================================================================
+\node[orgent] (sec) at (6.06,-1.00)
+  {\textbf{sections}\\[1.4pt]code\textsuperscript{U} \textperiodcentered{} name};
+\node[keyent] (que) at (6.06,-3.60)
+  {\textbf{questions}\\[1.4pt]section\_id \textperiodcentered{} department\_id\\
+   author\_id \textperiodcentered{} status\\
+   parent\_id \textperiodcentered{} version\\
+   embedding (pgvector)};
+\node[keyent] (qop) at (6.06,-6.15)
+  {\textbf{question\_options}\\[1.4pt]question\_id \textperiodcentered{} label\\
+   is\_correct\textsuperscript{\dag}};
+\node[orgent] (qrv) at (6.06,-8.05)
+  {\textbf{question\_reviews}\\[1.4pt]question\_id \textperiodcentered{} stage\\
+   reviewer\_id \textperiodcentered{} decision};
+\node[orgent] (qcm) at (6.06,-9.65)
+  {\textbf{question\_comments}\\[1.4pt]question\_id \textperiodcentered{} author\_id\\
+   resolved};
+
+% ===========================================================================
+% COLUMN 3  x = 10.18
+% ===========================================================================
+\node[keyent] (exm) at (10.20,-1.10)
+  {\textbf{exams}\\[1.4pt]status \textperiodcentered{} security\_profile\\
+   release\_at \textperiodcentered{} reconnect\_limit\_sec};
+\node[orgent] (esl) at (10.20,-3.60)
+  {\textbf{exam\_slots}\\[1.4pt]exam\_id \textperiodcentered{} start\_at\\
+   capacity};
+\node[keyent] (reg) at (10.20,-5.55)
+  {\textbf{registrations}\\[1.4pt]exam\_id \textperiodcentered{} slot\_id\\
+   candidate\_id\\
+   \textbf{U}(exam\_id, candidate\_id)};
+\node[keyent] (ses) at (10.20,-8.40)
+  {\textbf{sessions}\\[1.4pt]registration\_id\textsuperscript{U}\\
+   paper \textperiodcentered{} deadline\_at\\
+   risk\_score \textperiodcentered{} last\_seq\\
+   status};
+\node[orgent] (sns) at (10.20,-10.85)
+  {\textbf{session\_answers}\\[1.4pt](session\_id, question\_id) PK\\
+   option\_id \textperiodcentered{} seq \textperiodcentered{} time\_ms};
+\node[chain] (sev) at (10.20,-12.55)
+  {\textbf{session\_events}\\[1.4pt]session\_id \textperiodcentered{} type \textperiodcentered{} seq\\
+   prev\_hash \textperiodcentered{} hash};
+\node[orgent] (dsc) at (10.20,-14.15)
+  {\textbf{disconnects}\\[1.4pt]session\_id \textperiodcentered{} offline\_at\\
+   online\_at \textperiodcentered{} decision};
+\node[orgent] (psn) at (10.20,-15.75)
+  {\textbf{proctor\_snapshots}\\[1.4pt]session\_id \textperiodcentered{} object\_key\\
+   flags};
+
+% ===========================================================================
+% COLUMN 4  x = 14.38
+% ===========================================================================
+\node[keyent] (res) at (15.10,-3.55)
+  {\textbf{results}\\[1.4pt]session\_id\textsuperscript{U} \textperiodcentered{} total\_score\\
+   percentage \textperiodcentered{} eligibility\\
+   status \textperiodcentered{} integrity\_status};
+\node[orgent] (irv) at (15.10,-6.35)
+  {\textbf{integrity\_reviews}\\[1.4pt]session\_id \textperiodcentered{} reviewer\_id\\
+   decision \textperiodcentered{} binding};
+\node[orgent] (rrl) at (15.10,-8.25)
+  {\textbf{result\_releases}\\[1.4pt]exam\_id \textperiodcentered{} scheduled\_at\\
+   executed\_at \textperiodcentered{} status};
+\node[orgent] (ntf) at (15.10,-10.05)
+  {\textbf{notifications}\\[1.4pt]to\_email \textperiodcentered{} exam\_id\\
+   template \textperiodcentered{} status};
+\node[orgent] (set) at (15.10,-11.95)
+  {\textbf{settings}\\[1.4pt]key (PK) \textperiodcentered{} value\\
+   secret\_enc};
+\node[orgent] (aij) at (15.10,-13.45)
+  {\textbf{ai\_jobs}\\[1.4pt]type \textperiodcentered{} requested\_by\\
+   model \textperiodcentered{} cost\_estimate};
+\node[chain] (aud) at (15.10,-15.05)
+  {\textbf{audit\_logs}\\[1.4pt]actor\_id \textperiodcentered{} action \textperiodcentered{} entity\\
+   prev\_hash \textperiodcentered{} hash};
+\node[orgent] (anc) at (15.10,-16.65)
+  {\textbf{audit\_anchors}\\[1.4pt]last\_audit\_id \textperiodcentered{} hash};
+
+% ===========================================================================
+% COLUMN 1 RELATIONSHIPS
+% ===========================================================================
+% The organisation chain is vertical: anchor to anchor, so the pitch can change
+% without invalidating a coordinate.
+\draw[rel] (fac.south) -- (dep.north);
+\node[card, anchor=east] at ($(fac.south)!0.30!(dep.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(fac.south)!0.75!(dep.north)+(0.06,0)$) {N};
+
+\draw[rel] (dep.south) -- (pro.north);
+\node[card, anchor=east] at ($(dep.south)!0.30!(pro.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(dep.south)!0.75!(pro.north)+(0.06,0)$) {N};
+
+\draw[rel] (usr.south) -- (scp.north);
+\node[card, anchor=east] at ($(usr.south)!0.30!(scp.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(usr.south)!0.75!(scp.north)+(0.06,0)$) {N};
+
+% users 1:1 candidate_profiles   lane 3.55
+\draw[rel] (usr.east) -- (3.55,-6.35) -- (3.55,-9.85) -- (cpr.east);
+\node[card, anchor=west] at (3.62,-6.60) {0..1};
+\node[card, anchor=west] at (3.62,-9.60) {1};
+
+% programs 1:N candidate_profiles   lane 4.05
+\draw[rel] (pro.east) -- (4.05,-4.15) -- (4.05,-10.12) -- (cpr.east);
+\node[card, anchor=west] at (4.12,-4.40) {1};
+\node[card, anchor=west] at (4.12,-9.90) {N};
+
+% departments 1:N questions   lane 4.55
+\draw[rel] (dep.east) -- (4.52,-2.70) -- (4.52,-3.30) -- (que.west);
+\node[card, anchor=east] at (4.46,-2.92) {1};
+\node[card, anchor=east] at (4.46,-3.46) {N};
+
+% users 1:N questions (author)   lane 4.32
+\draw[rel] (usr.east) -- (4.28,-6.35) -- (4.28,-3.95) -- (que.west);
+\node[card, anchor=east] at (4.22,-6.52) {1};
+\node[card, anchor=east] at (4.22,-4.12) {N};
+
+% ===========================================================================
+% COLUMN 2 RELATIONSHIPS
+% ===========================================================================
+\draw[rel] (sec.south) -- (que.north);
+\node[card, anchor=east] at ($(sec.south)!0.32!(que.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(sec.south)!0.78!(que.north)+(0.06,0)$) {N};
+
+\draw[rel] (que.south) -- (qop.north);
+\node[card, anchor=east] at ($(que.south)!0.30!(qop.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(que.south)!0.76!(qop.north)+(0.06,0)$) {1:N};
+
+% questions 1:N reviews and comments   lane 7.58
+\draw[rel] (que.east) -- (7.58,-3.60) -- (7.58,-9.65) -- (qcm.east);
+\draw[rel] (7.58,-8.05) -- (qrv.east);
+\node[card, anchor=west] at (7.65,-3.85) {1};
+\node[card, anchor=west] at (7.65,-7.80) {N};
+\node[card, anchor=west] at (7.65,-9.42) {N};
+
+% ===========================================================================
+% COLUMN 3 RELATIONSHIPS  (gutter lanes 8.62 / 11.72 / 12.12 / 12.52)
+% ===========================================================================
+\draw[rel] (exm.south) -- (esl.north);
+\node[card, anchor=east] at ($(exm.south)!0.32!(esl.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(exm.south)!0.78!(esl.north)+(0.06,0)$) {N};
+
+\draw[rel] (esl.south) -- (reg.north);
+\node[card, anchor=east] at ($(esl.south)!0.32!(reg.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(esl.south)!0.78!(reg.north)+(0.06,0)$) {N};
+
+\draw[rel] (reg.south) -- (ses.north);
+\node[card, anchor=east] at ($(reg.south)!0.30!(ses.north)+(0.06,0)$) {1};
+\node[card, anchor=east] at ($(reg.south)!0.76!(ses.north)+(0.06,0)$) {0..1 U};
+
+% sessions 1:N its four evidence tables   lane 8.62 (left of the sessions box)
+\draw[rel] (ses.west) -- (8.62,-8.40) -- (8.62,-15.75);
+\draw[rel] (8.62,-10.85) -- (sns.west);
+\draw[rel] (8.62,-12.55) -- (sev.west);
+\draw[rel] (8.62,-14.15) -- (dsc.west);
+\draw[rel] (8.62,-15.75) -- (psn.west);
+\node[card, anchor=east] at (8.55,-8.65) {1};
+\node[card, anchor=east] at (8.55,-10.62) {N};
+\node[card, anchor=east] at (8.55,-12.32) {N};
+\node[card, anchor=east] at (8.55,-13.92) {N};
+\node[card, anchor=east] at (8.55,-15.52) {N};
+
+% exams trunk: one riser serves results and result_releases   lane 11.72
+\draw[rel] (exm.east) -- (11.95,-1.10) -- (11.95,-8.25) -- (rrl.west);
+\draw[rel] (11.95,-3.55) -- (res.west);
+\node[card, anchor=south] at (11.86,-1.10) {1};
+\node[card, anchor=south west] at (11.99,-3.62) {N};
+\node[card, anchor=north east] at (11.91,-8.25) {N};
+
+% sessions 1:1 results   lane 12.12
+\draw[rel] (ses.east) -- (12.45,-8.40) -- (12.45,-4.02) -- (res.west);
+\node[card, anchor=north] at (12.52,-4.02) {0..1 U};
+\node[card, anchor=south] at (12.45,-8.62) {1};
+
+% sessions 1:N integrity_reviews   lane 12.52
+\draw[rel] (ses.east) -- (12.88,-8.95) -- (12.88,-6.35) -- (irv.west);
+\node[card, anchor=north west] at (12.91,-6.30) {N};
+\node[card, anchor=north east] at (12.85,-8.95) {1};
+
+% audit_logs N:1 audit_anchors
+\draw[rel] (aud.south) -- (anc.north);
+\node[card, anchor=east] at ($(aud.south)!0.30!(anc.north)+(0.06,0)$) {N};
+\node[card, anchor=east] at ($(aud.south)!0.75!(anc.north)+(0.06,0)$) {1};
+
+% ===========================================================================
+% LEGEND
+% ===========================================================================
+\begin{scope}[shift={(0.55,-17.35)}]
+  \node[anchor=west, font=\footnotesize\bfseries, text=accent] at (0,0.36) {Legend};
+
+  \node[ent, fill=white, text width=0.55cm, minimum height=0.32cm, inner sep=0pt] at (1.62,0) {};
+  \node[anchor=west, font=\scriptsize] at (2.05,0) {table (grey = organisation / identity)};
+
+  \node[chain, text width=0.55cm, minimum height=0.32cm, inner sep=0pt] at (6.47,0) {};
+  \node[anchor=west, font=\scriptsize] at (6.90,0) {append-only, hash-chained};
+
+  \draw[rel] (10.12,0) -- (10.82,0);
+  \node[card, anchor=south] at (10.15,0.06) {1};
+  \node[card, anchor=south] at (10.79,0.06) {N};
+  \node[anchor=west, font=\scriptsize] at (10.97,0) {cardinality is text, not a crow's foot};
+
+  \node[anchor=west, font=\scriptsize] at (0,-0.72)
+    {\textsuperscript{U} uniqueness rule enforced by the database
+     \quad\textperiodcentered\quad \textsuperscript{\dag} answer key: never selected by a candidate code path};
+  \node[anchor=west, font=\scriptsize] at (0,-1.28)
+    {a column ending in \_id is a foreign key to the table of that name; the remaining
+     foreign-key edges are listed in this file's header comment.};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

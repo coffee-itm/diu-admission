@@ -1,0 +1,129 @@
+% ============================================================================
+%  CHAPTER 1 — INTRODUCTION
+% ============================================================================
+\chapter{Introduction}
+
+\noindent This chapter introduces DIU Admission, a centralized aptitude examination and proctoring platform for
+Daffodil International University. It explains the background of the problem, what motivated the work, the objectives
+and expected outcomes of the project, and how the rest of this report is organised.
+
+\section{Background}
+
+Daffodil International University admits applicants to thirteen undergraduate programs spread across five faculties
+and thirteen departments. Those programs are not variations of one another. A candidate for Computer Science and
+Engineering, a candidate for Pharmacy and a candidate for Law are being tested for different aptitudes, and the
+university's own admission pages list a single admission test date for a whole intake cycle
+\citep{daffodil2025admission}. In practice, however, the aptitude screening that decides who is offered a place is
+run department by department. Some departments set a paper and mark it by hand. Others use a general-purpose online
+form. A few reuse a question set that has been passed between teachers for several years.
+
+This arrangement produces four problems, and each of them is a problem of the system rather than a problem of the
+questions.
+
+The first problem is \textbf{comparability}. A candidate who applies to two programs sits two unrelated tests, marked
+to two unrelated standards. Nothing places the two scores on a common scale, so the university cannot rank its
+applicants as a single pool, cannot publish a university-wide merit list, and cannot answer the question a candidate
+will inevitably ask: how did I do compared with everyone else who applied this year?
+
+The second problem is \textbf{control of the paper}. A printed paper that is used in a morning shift exists as a
+physical object by the afternoon shift. A general online form is barely better: the page can be refreshed to restart
+a timer, the address can be shared, and nothing about the form records who was actually at the keyboard. In both
+cases the conditions under which the score was earned are unknown, and a score earned under unknown conditions
+cannot be defended.
+
+The third problem is \textbf{governance of the question bank}. A question written by one teacher in one department is
+reused informally, with no review by a second reader, no record of who approved it, and no way to correct it after an
+error is discovered without silently changing what a previous cohort was tested on. Because no bank exists, no
+statistics exist either: the university cannot say which questions are too easy, which are ambiguous, or which
+discriminate well between strong and weak candidates.
+
+The fourth problem is \textbf{evidence}. When an invigilator suspects that a candidate is cheating, the suspicion is
+an impression. There is no log of what happened on screen, no record of a network drop, and no consistent penalty.
+Deciding to disqualify an applicant on an impression is exactly the kind of decision a university should not be
+forced to make.
+
+DIU Admission was built to remove these four problems together, because they cannot be removed separately. A governed
+question bank is worthless if the paper it feeds can be downloaded in one request. Server-held timing is worthless if
+the questions themselves leak. Integrity evidence is worthless if the penalty it implies is applied by hand and
+forgotten. The system therefore does one thing: it runs one centralized aptitude examination, in which the Dean or an
+administrator defines a single exam, every candidate sits a uniquely assembled paper drawn from a reviewed bank under
+identical rules, the server owns the clock and the score, integrity evidence is recorded for every session, and
+results are released to every candidate at a single scheduled instant.
+
+\section{Motivation}
+
+Four observations motivated this project.
+
+First, \textbf{a comparable score is the product}. An examination system does not sell questions; it produces a
+number that the university is willing to defend. If two candidates who sat different papers cannot be compared, the
+system has failed at its only job, however well the interface works.
+
+Second, \textbf{the barrier is governance and trust, not technology}. The university already has web browsers, a
+network and staff who can write questions. What it does not have is a chain of custody: who wrote a question, who
+reviewed it, who approved it, when it was served, what the candidate saw, and what happened on screen while they saw
+it. Building that chain is an information-systems problem, and it is the part that a general-purpose form cannot
+solve.
+
+Third, \textbf{a single attempt is a design constraint, not a feature}. An aptitude test that a candidate can retake
+until satisfied measures persistence rather than aptitude. The system must therefore make the second attempt
+impossible at the level of the data model, rather than merely absent from the interface. This constraint shaped the
+database design more than any other decision in the project.
+
+Fourth, \textbf{what a browser can and cannot do had to be settled early and honestly}. During design it was tempting
+to describe the in-page detectors as preventing cheating. They do not prevent it. A candidate holding a second phone
+with a large language model on it is doing something no JavaScript event listener can stop. What a browser can do is
+record: it can notice that the tab lost focus, that the window was resized to a narrow strip, that a developer-tools
+console opened, that a screenshot key combination was pressed. Once that distinction was accepted, the architecture
+became clear: the client records, the server judges, and where prevention is genuinely required the university uses an
+operating-system-level lockdown client in a supervised laboratory instead. A design that claims prevention it cannot
+deliver is worse than one that states its boundary.
+
+From the perspective of Information Technology and Management, the project is worth doing because it is exactly at
+that intersection. It requires business-process redesign across four staff roles; information-systems design of a
+question bank, an examination engine, a session store and a release pipeline; and deliberate management of trust,
+consequence and fairness. None of those three is sufficient alone.
+
+\section{Objectives}
+
+The objectives of this project are:
+
+\begin{itemize}
+  \item To analyse the university's admission aptitude testing process and derive the requirements of a single
+        centralized platform that can serve every program.
+  \item To design and implement a governed question bank with a three-stage approval workflow, immutable approved
+        versions, and computed item statistics.
+  \item To design and implement a server-authoritative examination engine: papers assembled on the server, one
+        question delivered at a time, a clock the candidate cannot move, and autosave that survives a disconnect.
+  \item To design and implement a multi-vector integrity system that detects and records events on the client but
+        re-counts, scores and penalizes them on the server, from a durable and tamper-evident log.
+  \item To design and implement scheduled mass result release, with role-scoped analytics and merit lists.
+  \item To deploy the system and verify it with unit, integration, end-to-end and load testing against stated
+        non-functional targets.
+\end{itemize}
+
+\section{Expected Outcomes}
+
+The expected outcomes of the project are:
+
+\begin{itemize}
+  \item A deployed REST and WebSocket API with a generated and versioned contract, role-based authorization checked
+        in a single policy module, and an audit record on every staff write.
+  \item A candidate application and a staff console, released as two single-page applications on separate origins,
+        each theme-aware and usable at a 360-pixel viewport.
+  \item A demonstrable chain from a drafted question, through department review and dean approval, into a served
+        paper, through an examination session with recorded integrity evidence, to a scored result and its
+        scheduled release.
+  \item A test suite whose counts are measured rather than claimed, and a stated measured outcome for every
+        non-functional target — including an explicit statement of the targets that were not measured.
+  \item An honest account of what browser-based proctoring can and cannot do.
+\end{itemize}
+
+\section{Report Layout}
+
+This report is organised into six chapters. Chapter 1 presents the introduction. Chapter 2 gives the background of
+the problem domain, compares the approach with existing ways of running an admission test, states the scope and lists
+the challenges encountered. Chapter 3 is the requirement specification: business process modelling, requirement
+collection, use case, activity and sequence modelling, the project schedule, a SWOT analysis, design requirements and
+the financial plan. Chapter 4 is the design specification: front-end design, back-end and database architecture,
+interaction design, and implementation requirements. Chapter 5 covers implementation and testing, including the
+measured results. Chapter 6 concludes the report and sets out future scope. References and Appendix A follow.

@@ -1,0 +1,400 @@
+% ============================================================================
+%  DIU ITM final-year project report — template matching the department's
+%  FabriLink report: frontmatter i–ix, Chapters 1–6, APA references,
+%  Appendix A, "©Daffodil International University" footer on every page.
+% ============================================================================
+\documentclass[12pt,a4paper]{report}
+
+% ---------- page geometry ---------------------------------------------------
+\usepackage[a4paper,top=1in,bottom=1in,left=1.25in,right=1in,headheight=15pt]{geometry}
+
+% ---------- fonts (Times-like, matches the department template) -------------
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+% ---------- spacing and sectioning ------------------------------------------
+\usepackage{setspace}
+\onehalfspacing
+% Long \texttt identifiers cannot hyphenate; let TeX stretch spaces instead of
+% letting the line run into the margin.
+\setlength{\emergencystretch}{2em}
+\usepackage{titlesec}
+\usepackage{tocloft}
+
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\centering}
+  {CHAPTER \thechapter}{12pt}{\Large\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-20pt}{24pt}
+
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.8em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape}{\thesubsubsection}{0.8em}{}
+
+% ---------- headers and footers: page number left, ©DIU right --------------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[L]{\small\thepage}
+\fancyfoot[R]{\small\copyright Daffodil International University}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[L]{\small\thepage}%
+  \fancyfoot[R]{\small\copyright Daffodil International University}%
+  \renewcommand{\headrulewidth}{0pt}}
+
+% ---------- tables ----------------------------------------------------------
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{adjustbox}
+\renewcommand{\arraystretch}{1.15}
+
+% ---------- figures and captions -------------------------------------------
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf,justification=centering,skip=6pt]{caption}
+\usepackage{subcaption}
+
+% ---------- lists -----------------------------------------------------------
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=2em,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=2em,itemsep=2pt,topsep=4pt}
+
+% ---------- bibliography ----------------------------------------------------
+% natbib (APA-like author-date) and a manually formatted hanging-indent list in
+% the References section, because biber is not installed in this toolchain.
+\usepackage[round,authoryear]{natbib}
+
+% ---------- colour, code, links --------------------------------------------
+\usepackage{xcolor}
+\definecolor{linkcolor}{HTML}{1A4D8F}
+\definecolor{codebg}{HTML}{F4F6F8}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},
+        breaklines=true,frame=single,rulecolor=\color{gray!40},
+        keywordstyle=\bfseries,commentstyle=\itshape\color{gray!70},
+        showstringspaces=false,columns=fullflexible}
+\usepackage[hidelinks,colorlinks=true,linkcolor=linkcolor,citecolor=linkcolor,
+            urlcolor=linkcolor,pdftitle={DIU Admission},pdfauthor={Md Ariful Islam}]{hyperref}
+\usepackage{url}
+\Urlmuskip=0mu plus 1mu\relax
+
+% ---------- TOC / lists of figures and tables --------------------------------
+\renewcommand{\cftchapfont}{\normalfont}
+\renewcommand{\cftchappagefont}{\normalfont}
+\setlength{\cftbeforechapskip}{4pt}
+\renewcommand{\cftfigpresnum}{Figure~}
+\renewcommand{\cfttabpresnum}{Table~}
+\setlength{\cftfignumwidth}{5.5em}
+\setlength{\cfttabnumwidth}{5.0em}
+
+% ---------- custom front-matter headings ------------------------------------
+\newcommand{\frontheading}[1]{%
+  \clearpage
+  \begin{center}\Large\bfseries\MakeUppercase{#1}\end{center}
+  \vspace{6pt}}
+
+% ---------- shorthand --------------------------------------------------------
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\begin{document}
+
+% ============================================================================
+%  TITLE PAGE  (frontmatter i — not numbered in the footer)
+% ============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+\vspace*{0.4cm}
+{\Large\bfseries DIU ADMISSION:\\[4pt]
+A CENTRALIZED APTITUDE EXAMINATION AND PROCTORING PLATFORM\\
+FOR DAFFODIL INTERNATIONAL UNIVERSITY\par}
+\vspace{1.4cm}
+{\normalsize Submitted By\par}
+\vspace{0.35cm}
+{\large\bfseries Md Ariful Islam\par}
+{\normalsize ID: 0242220005191010\par}
+\vspace{1.4cm}
+{\normalsize A project report submitted in partial fulfillment of the requirements for the degree of\par}
+{\large\bfseries Bachelor of Science in Information Technology \& Management\par}
+\vspace{1.0cm}
+{\large\bfseries Department of Information Technology \& Management\par}
+{\large\bfseries DAFFODIL INTERNATIONAL UNIVERSITY\par}
+\vspace{1.4cm}
+{\large\bfseries Fall 2026\par}
+\end{center}
+\end{titlepage}
+
+% ============================================================================
+%  LETTER OF APPROVAL (ii)
+% ============================================================================
+\pagenumbering{roman}
+\setcounter{page}{2}
+\frontheading{Letter of Approval}
+
+This project report titled \textbf{``DIU Admission: A Centralized Aptitude Examination and Proctoring Platform
+for Daffodil International University''} submitted by Md Ariful Islam, ID 0242220005191010 to the Department of
+Information Technology \& Management, Daffodil International University has been accepted as satisfactory for the
+partial fulfillment of the requirements for the degree of Bachelor of Science in Information Technology \&
+Management and approved as to its style and contents.
+
+\vspace{0.20cm}
+\begin{center}\textbf{BOARD OF EXAMINERS}\end{center}
+\begin{spacing}{1.0}\small
+
+\noindent\rule{\textwidth}{0.4pt}\\[1pt]
+\begin{minipage}[t]{0.66\textwidth}
+\textbf{Chairman}\\
+Prof. Dr. Nusrat Jahan\\
+Professor and Head\\
+Department of Information Technology \& Management\\
+Faculty of Science and Information Technology\\
+Daffodil International University
+\end{minipage}\hfill
+\begin{minipage}[t]{0.30\textwidth}
+\centering\vspace{0.9cm}Chairman
+\end{minipage}\\
+\rule{\textwidth}{0.4pt}\\[6pt]
+\begin{minipage}[t]{0.66\textwidth}
+\textbf{Name of Internal Examiner 1}\\
+Designation\\
+Department of Information Technology \& Management\\
+Faculty of Science and Information Technology\\
+Daffodil International University
+\end{minipage}\hfill
+\begin{minipage}[t]{0.30\textwidth}
+\centering\vspace{0.9cm}Examiner 1
+\end{minipage}\\
+\rule{\textwidth}{0.4pt}\\[6pt]
+\begin{minipage}[t]{0.66\textwidth}
+\textbf{Name of Internal Examiner 2}\\
+Designation\\
+Department of Information Technology \& Management\\
+Faculty of Science and Information Technology\\
+Daffodil International University
+\end{minipage}\hfill
+\begin{minipage}[t]{0.30\textwidth}
+\centering\vspace{0.9cm}Examiner 2
+\end{minipage}\\
+\rule{\textwidth}{0.4pt}\\[6pt]
+\begin{minipage}[t]{0.66\textwidth}
+\textbf{Name of External Examiner}\\
+Designation\\
+Name of Department\\
+Name of University
+\end{minipage}\hfill
+\begin{minipage}[t]{0.30\textwidth}
+\centering\vspace{0.9cm}External Examiner
+\end{minipage}\\
+\rule{\textwidth}{0.4pt}\\[10pt]
+\begin{minipage}[t]{0.55\textwidth}
+\textbf{Supervised by:}\\
+Prof. Dr. Bimal Chandra Das\\
+Professor\\
+Department of Information Technology \& Management\\
+Faculty of Science and Information Technology\\
+Daffodil International University
+\end{minipage}\hfill
+\begin{minipage}[t]{0.40\textwidth}
+\centering\vspace{0.9cm}Supervisor\\[1pt]
+\rule{3.8cm}{0.4pt}
+\end{minipage}
+
+\end{spacing}
+
+% ============================================================================
+%  ACKNOWLEDGEMENT  (iii)
+% ============================================================================
+\frontheading{Acknowledgement}
+
+The author would like to express his heartfelt gratitude to Prof. Dr. Bimal Chandra Das, Professor, Department of
+Information Technology \& Management, Daffodil International University, for invaluable guidance, continuous support,
+and constructive feedback throughout the development of this project.
+
+The author also extends his sincere thanks to the faculty members of the Department of Information Technology \&
+Management and the university authorities for providing the necessary resources and an enabling academic environment.
+
+Finally, the author is deeply grateful to his family and friends for their unwavering patience and encouragement
+during the completion of this work.
+
+% ============================================================================
+%  DEDICATION  (iv)
+% ============================================================================
+\frontheading{Dedication}
+\vspace{1.2cm}
+\begin{center}
+\itshape
+This project is dedicated to\\[10pt]
+\textbf{My Beloved Parents and Family Members}\\[10pt]
+whose love, sacrifice, and constant encouragement\\
+have been my greatest source of strength and inspiration.\\[18pt]
+I also dedicate this work to my respected supervisor and teachers\\
+who guided me with wisdom and patience.
+\end{center}
+
+% ============================================================================
+%  ABSTRACT  (v)
+% ============================================================================
+\frontheading{Abstract / Executive Summary}
+% Keep the abstract on one page: the body is long, so set it at \small and trim
+% the vertical padding. ponytail: if the abstract grows again, shorten the text
+% rather than shrinking the font further.
+{\small
+\setlength{\parskip}{2pt}
+\noindent\textbf{Background:} Candidates seeking admission to the thirteen programs of Daffodil International
+University previously sat separate aptitude tests set and administered by individual departments, largely on paper or
+through ad-hoc online forms. The results were not comparable across programs, the paper could circulate between
+shifts, and there was no governed question bank and no evidence trail when cheating was suspected.
+
+\noindent\textbf{Objectives:} The project aimed to design, build, deploy and test DIU Admission, one centralized
+aptitude examination and proctoring platform in which the Dean or Administrator defines a single exam, every
+candidate sits a uniquely assembled paper from a reviewed question bank under identical rules, integrity evidence is
+recorded for every session, and results are released to all candidates at one scheduled instant.
+
+\noindent\textbf{Methodology:} An iterative, incremental process was followed. Requirements were derived from the
+university's admission workflow and modelled with BPMN and UML. The back end is a stateless REST and WebSocket API
+built with Node.js 24, Fastify 5, Zod and Drizzle ORM on Supabase PostgreSQL, with Valkey for hot session state and
+BullMQ workers for background jobs; the clients are two React 19 single-page applications, a candidate app and a
+staff console, isolated on separate origins. Business rules such as scoring, paper assembly, ranking, violation
+policy and authorization are pure TypeScript modules shared by server and clients, so the contract cannot drift.
+
+\noindent\textbf{Results:} The delivered system implements a three-stage question approval workflow
+(\texttt{draft} $\rightarrow$ \texttt{submitted} $\rightarrow$ \texttt{dept\_approved} $\rightarrow$ \texttt{approved})
+with immutable versioned questions; a server-authoritative exam engine that delivers one question at a time and never
+exposes the answer key; nineteen integrity detectors covering tab and focus changes, screen capture, developer tools,
+automation, virtual machines, multiple devices, optional webcam proctoring and abnormally fast answering, all
+re-counted and penalized on the server from a hash-chained event log; disconnect tracking against an administrator-set
+reconnect window; and scheduled mass result release in a single transaction with role-scoped analytics. The platform
+exposes 119 API operations across 30 database tables. Verification recorded 468 unit tests and 120 integration tests,
+all passing, 100\% statement coverage on the pure domain package, twenty-five end-to-end and accessibility cases, and
+load tests in which 500 candidates starting in the same second produced a question-fetch p95 of 166 ms, an autosave
+p95 of 25 ms and zero failed requests.
+
+\noindent\textbf{Conclusions:} DIU Admission shows that a university-wide aptitude examination can be made both
+comparable and defensible: one governed bank, one set of rules, a paper the candidate cannot reassemble, an evidence
+trail behind every penalty, and a result released on a schedule instead of on demand. Future work includes Safe Exam
+Browser lab rollout, a measured two-thousand-candidate deadline submission test on staging hardware, and SMS
+notification.
+
+\vspace{8pt}
+\noindent\textbf{Keywords:} centralized admission test, aptitude examination, question bank, approval workflow,
+server-authoritative exam engine, online proctoring, integrity detection, scheduled result release, Fastify,
+React 19
+}
+
+% ============================================================================
+%  TABLE OF CONTENTS / LISTS  (vi–x)
+% ============================================================================
+\clearpage
+\renewcommand{\contentsname}{Table of Contents}
+\tableofcontents
+
+\clearpage
+\renewcommand{\listfigurename}{List of Figures}
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+
+\clearpage
+\renewcommand{\listtablename}{List of Tables}
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+\clearpage
+\frontheading{List of Abbreviations}
+{\footnotesize
+\begin{longtable}{@{}L{2.4cm}L{4.5cm}L{2.4cm}L{4.5cm}@{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Full Form} & \textbf{Abbreviation} & \textbf{Full Form} \\
+\midrule
+\endhead
+AI & Artificial Intelligence & MVP & Minimum Viable Product \\
+API & Application Programming Interface & ORM & Object-Relational Mapping \\
+ASVS & Application Security Verification Standard & OTP & One-Time Password \\
+BDT & Bangladeshi Taka & OWASP & Open Worldwide Application Security Project \\
+BPMN & Business Process Model and Notation & p95 & 95th percentile \\
+CDN & Content Delivery Network & p99 & 99th percentile \\
+CI & Continuous Integration & RBAC & Role-Based Access Control \\
+CORS & Cross-Origin Resource Sharing & REMOTE & Remote security profile (any browser) \\
+CSP & Content Security Policy & REST & Representational State Transfer \\
+CSV & Comma-Separated Values & RLS & Row-Level Security \\
+DIU & Daffodil International University & RPO & Recovery Point Objective \\
+DoS & Denial of Service & SEB & Safe Exam Browser \\
+E2E & End-to-End & SLA & Service-Level Agreement \\
+ER & Entity-Relationship & SMTP & Simple Mail Transfer Protocol \\
+GPA & Grade Point Average & SPA & Single-Page Application \\
+HMAC & Hash-based Message Authentication Code & SSC & Secondary School Certificate \\
+HSC & Higher Secondary Certificate & SSL & Secure Sockets Layer \\
+HTTP & Hypertext Transfer Protocol & TLS & Transport Layer Security \\
+ITM & Information Technology \& Management & TOTP & Time-based One-Time Password \\
+JWT & JSON Web Token & UML & Unified Modeling Language \\
+k6 & A load-testing tool (formerly Load Impact) & URL & Uniform Resource Locator \\
+KPI & Key Performance Indicator & VU & Virtual User \\
+LAB & Laboratory security profile & WS & WebSocket \\
+LCP & Largest Contentful Paint & WSS & WebSocket Secure \\
+MCQ & Multiple-Choice Question & XSS & Cross-Site Scripting \\
+\bottomrule
+\end{longtable}
+}
+
+% ============================================================================
+%  BODY
+% ============================================================================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+%%CHAPTERS%%
+
+% ============================================================================
+%  REFERENCES
+% ============================================================================
+\clearpage
+\renewcommand{\bibname}{References}
+\addcontentsline{toc}{chapter}{References}
+\small
+
+%%REFERENCES%%
+
+% ============================================================================
+%  APPENDIX A
+% ============================================================================
+\clearpage
+\appendix
+\chapter{Project Reflection}
+
+This appendix records the individual reflection of the author on the project, and summarises the contributions made.
+
+\section{Individual Reflection}
+
+Md Ariful Islam: Building DIU Admission taught me that the difficult part of an examination system is not the
+interface but the authority behind it. Anyone can render a question and a timer; making the timer mean something, and
+making a score defensible when a candidate disputes it, is the actual problem. I learned to place every decision the
+candidate can observe on the server, and to design the client so that its only job is to display state and report
+evidence. I also learned that a workflow is only as trustworthy as its ability to refuse: the question bank is
+immutable after approval, the answer key is physically absent from every candidate response, and a withheld result
+cannot be read even by guessing the URL. Writing the concurrency tests first made that concrete for me. The hardest
+single piece was the integrity pipeline, because I had to be honest with myself about what a browser can and cannot
+prevent, and then design for detection and evidence instead of pretending prevention was possible.
+
+\section{Team Contribution Summary}
+
+\begin{longtable}{@{}L{5.0cm}L{9.0cm}@{}}
+\toprule
+\textbf{Student Name \& ID} & \textbf{Contribution} \\
+\midrule
+\endhead
+Md Ariful Islam \newline (0242220005191010) & Requirements analysis; system and database design; back-end
+implementation (question bank, approval workflow, exam engine, integrity engine, results and scheduled release,
+analytics); both front-end applications; the automated test suites; deployment; and documentation. \\
+\bottomrule
+\end{longtable}
+
+\end{document}

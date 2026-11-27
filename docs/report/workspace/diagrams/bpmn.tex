@@ -1,0 +1,237 @@
+% ============================================================================
+%  bpmn.tex - Business Process Model and Notation (BPMN 2.0)
+%  DIU Admission: the end-to-end admission aptitude examination process.
+%
+%  Five horizontal lanes. Flow order is meaningful WITHIN a lane; lanes run in
+%  parallel (that is what lanes mean). Every hand-off between lanes is a dashed
+%  message flow. Cross-lane routes use reserved empty channels only:
+%     left   x = 1.12 / 1.20 / 1.28      right x = 18.10 / 18.28
+%     horizontal corridors y = -1.05, -1.22, -3.22, -5.22, -7.22, -9.20
+%  so no dashed line crosses a shape.
+%
+%  Build:  pdflatex bpmn.tex                  -> bpmn.pdf
+%          pdftoppm -r 200 -png bpmn.pdf bpmn -> bpmn-1.png (rename bpmn.png)
+%
+%  SIZE: natural width 18.5 cm. Print it landscape at 1:1 (>= 9 pt labels), or
+%  portrait at \textwidth 15.3 cm (scale 0.83 -> 7.5 pt labels, still legible).
+%
+%  Deliberate merges (stated so the drawing is not read as the whole spec):
+%   * "Register account" and "verify email OTP" are one task (three-line label).
+%   * "Answer autosave" is one task covering the WS answer message and its
+%     Valkey hot-store write. The batched Postgres flush belongs to the worker
+%     and is drawn in the sequence diagram instead (report S5.3).
+%   * "Receive release notice" is an intermediate MESSAGE CATCH EVENT (envelope),
+%     not a task: it is a wait for a notification, not work.
+%   * Retention, retention purge, bank seeding, exam pre-flight, integrity
+%     review decisions, analytics and the worker's scheduled jobs are omitted;
+%     none of them changes the path this figure shows.
+% ============================================================================
+\documentclass[border=6pt,tikz]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{5B6773}
+\definecolor{accent}{HTML}{1A4D8F}
+\definecolor{lanefill}{HTML}{F3F5F7}
+\definecolor{candfill}{HTML}{EAF1FA}
+
+\tikzset{
+  task/.style   = {rectangle, rounded corners=2.5pt, draw=ink, line width=0.5pt,
+                   fill=white, minimum height=0.80cm, align=center,
+                   font=\small, inner sep=2.5pt},
+  gw/.style     = {diamond, draw=ink, line width=0.5pt, fill=white, aspect=1.9,
+                   align=center, font=\small, inner sep=0.5pt},
+  evstart/.style= {circle, draw=ink, line width=0.5pt, fill=white, minimum size=0.34cm, inner sep=0pt},
+  evend/.style  = {circle, draw=ink, line width=1.7pt, fill=white, minimum size=0.34cm, inner sep=0pt},
+  flow/.style   = {-{Latex[length=1.5mm,width=1.1mm]}, draw=ink, line width=0.55pt},
+  mflow/.style  = {-{Latex[length=1.4mm,width=1.0mm]}, draw=muted, dash pattern=on 2pt off 1.6pt,
+                   line width=0.5pt},
+  mlabel/.style = {font=\footnotesize\itshape, text=muted, fill=white, inner sep=1.2pt},
+  lanetitle/.style = {font=\small\bfseries, rotate=90, anchor=center, align=center},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ---------------------------------------------------------------------------
+% Lane bands.  1 unit = 1 cm.
+% ---------------------------------------------------------------------------
+\fill[candfill] (0, 0.85) rectangle (18.45,-1.30);
+\fill[lanefill] (0,-1.30) rectangle (18.45,-3.30);
+\fill[lanefill] (0,-3.30) rectangle (18.45,-5.30);
+\fill[lanefill] (0,-5.30) rectangle (18.45,-7.30);
+\fill[lanefill] (0,-7.30) rectangle (18.45,-9.65);
+\draw[accent!45, line width=0.6pt] (0, 0.85) rectangle (18.45,-1.30);
+\draw[ink!25, line width=0.5pt] (0,-1.30) rectangle (18.45,-3.30);
+\draw[ink!25, line width=0.5pt] (0,-3.30) rectangle (18.45,-5.30);
+\draw[ink!25, line width=0.5pt] (0,-5.30) rectangle (18.45,-7.30);
+\draw[ink!25, line width=0.5pt] (0,-7.30) rectangle (18.45,-9.65);
+\draw[ink!22, line width=0.5pt] (1.02, 0.85) -- (1.02,-9.65);
+
+\node[lanetitle, text=accent] at (0.47,-0.22) {Candidate};
+\node[lanetitle, text=ink] at (0.47,-2.30) {Faculty\\Member};
+\node[lanetitle, text=ink] at (0.47,-4.30) {Department\\Head};
+\node[lanetitle, text=ink] at (0.47,-6.30) {Dean};
+\node[lanetitle, text=ink] at (0.47,-8.45) {Administrator};
+
+% ===========================================================================
+% CANDIDATE                                                       row y = -0.15
+% ===========================================================================
+\node[evstart] (c0) at (1.80,-0.15) {};
+\node[task, text width=2.40cm] (csign) at (3.85,-0.15)
+  {Register account,\\verify email OTP};
+\node[task, text width=1.75cm] (creg) at (6.65,-0.15) {Register\\for exam};
+\node[task, text width=1.65cm] (csit) at (8.95,-0.15) {Sit exam\\(start)};
+\node[task, text width=1.95cm] (csave) at (11.30,-0.15) {Answer\\autosave};
+\node[task, text width=1.70cm] (csub) at (13.65,-0.15) {Submit\\exam};
+\node[circle, draw=ink, line width=0.5pt, minimum size=0.58cm, inner sep=0pt] (cnote) at (15.20,-0.15) {};
+\draw[ink, line width=0.4pt] (14.97,-0.04) rectangle (15.43,-0.26);
+\draw[ink, line width=0.4pt] (14.97,-0.04) -- (15.20,-0.15) -- (15.43,-0.04);
+\node[font=\footnotesize, text=muted, anchor=north] at (15.20,-0.62) {release notice};
+\node[task, text width=1.70cm] (cview) at (16.60,-0.15) {View\\result};
+\node[evend] (cend) at (17.72,-0.15) {};
+
+\draw[flow] (c0) -- (csign);
+\draw[flow] (csign) -- (creg);
+\draw[flow] (creg) -- (csit);
+\draw[flow] (csit) -- (csave);
+\draw[flow] (csave) -- (csub);
+\draw[flow] (csub) -- (cnote);
+\draw[flow] (cnote) -- (cview);
+\draw[flow] (cview) -- (cend);
+
+% ===========================================================================
+% FACULTY MEMBER                                                  row y = -2.30
+% ===========================================================================
+\node[evstart] (f0) at (1.80,-2.30) {};
+\node[task, text width=2.30cm] (fauth) at (3.85,-2.30)
+  {Author question\\(draft)};
+\node[task, text width=1.95cm] (fsub) at (6.80,-2.30) {Submit for\\review};
+\node[evend] (fend) at (9.00,-2.30) {};
+
+\draw[flow] (f0) -- (fauth);
+\draw[flow] (fauth) -- (fsub);
+\draw[flow] (fsub) -- (fend);
+
+% ===========================================================================
+% DEPARTMENT HEAD                                                 row y = -4.30
+% ===========================================================================
+\node[evstart] (h0) at (1.80,-4.30) {};
+\node[task, text width=2.30cm] (hrev) at (3.70,-4.30)
+  {Review question\\(dept stage)};
+\node[gw, minimum width=2.00cm, minimum height=0.95cm] (hgw) at (7.05,-4.30)
+  {question\\approved?};
+\node[task, text width=1.95cm] (happ) at (9.55,-4.30) {Dept head\\approves};
+\node[evend] (hend) at (11.45,-4.30) {};
+
+\draw[flow] (h0) -- (hrev);
+\draw[flow] (hrev) -- (hgw);
+\draw[flow] (hgw) -- node[above, font=\footnotesize, text=muted] {yes} (happ);
+\draw[flow] (happ) -- (hend);
+
+% ===========================================================================
+% DEAN                                                            row y = -6.30
+% ===========================================================================
+\node[evstart] (d0) at (1.80,-6.30) {};
+\node[task, text width=2.30cm] (dfin) at (3.80,-6.30)
+  {Final approval\\(dean)};
+\node[task, text width=2.45cm] (dbank) at (6.70,-6.30)
+  {Question enters\\bank (approved)};
+\node[task, text width=2.45cm] (dpub) at (9.75,-6.30)
+  {Create and\\publish exam};
+\node[task, text width=2.25cm] (drel) at (12.80,-6.30)
+  {Set result\\release time};
+\node[evend] (dend) at (14.80,-6.30) {};
+
+\draw[flow] (d0) -- (dfin);
+\draw[flow] (dfin) -- (dbank);
+\draw[flow] (dbank) -- (dpub);
+\draw[flow] (dpub) -- (drel);
+\draw[flow] (drel) -- (dend);
+
+% ===========================================================================
+% ADMINISTRATOR (SYSTEM)                                          row y = -8.45
+% ===========================================================================
+\node[evstart] (a0) at (1.80,-8.45) {};
+\node[task, text width=2.45cm, minimum height=0.95cm] (acon) at (4.05,-8.45)
+  {Operate live\\console: warn,\\terminate, extend};
+\node[gw, minimum width=2.00cm, minimum height=0.95cm] (agw1) at (7.15,-8.45)
+  {integrity\\violation?};
+\node[task, text width=2.15cm, minimum height=0.95cm] (aflag) at (9.70,-8.45)
+  {Review\\integrity flags};
+\node[gw, minimum width=2.00cm, minimum height=0.95cm] (agw2) at (12.35,-8.45)
+  {release time\\reached?};
+\node[task, text width=2.65cm, minimum height=0.95cm] (arel) at (15.05,-8.45)
+  {Release instant:\\flip every result,\\mail every candidate};
+\node[evend] (aend) at (17.05,-8.45) {};
+
+\draw[flow] (a0) -- (acon);
+\draw[flow] (acon) -- (agw1);
+\draw[flow] (agw1) -- node[above, font=\footnotesize, text=muted] {yes} (aflag);
+\draw[flow] (aflag) -- (agw2);
+\draw[flow] (agw2) -- node[above, font=\footnotesize, text=muted] {yes} (arel);
+\draw[flow] (arel) -- (aend);
+
+% ===========================================================================
+% MESSAGE FLOWS - one per cross-lane hand-off
+% ===========================================================================
+
+% (1) Faculty "Submit for review" -> Dept Head "Review question"
+\draw[mflow] (6.80,-2.72) -- (6.80,-3.22) -- (3.80,-3.22) -- (3.80,-3.82)
+  node[mlabel, pos=0.30, above] {submitted};
+
+% (2) Dept Head "question approved? -- no" -> back to the author
+\draw[mflow] (6.05,-4.30) -- (1.20,-4.30) -- (1.20,-1.70) -- (3.85,-1.70) -- (3.85,-1.88)
+  node[mlabel, pos=0.70, above] {no: changes\_requested};
+
+% (3) Dept Head "Dept head approves" -> Dean "Final approval"
+\draw[mflow] (9.55,-4.78) -- (9.55,-5.22) -- (3.80,-5.22) -- (3.80,-5.82)
+  node[mlabel, pos=0.28, above] {dept\_approved};
+
+% (4) Dean "Create and publish exam" -> Candidate "Register for exam"
+\draw[mflow] (9.75,-5.82) -- (9.75,-5.62) -- (18.10,-5.62) -- (18.10,0.62) -- (6.65,0.62) -- (6.65,0.44)
+  node[mlabel, pos=0.55, above] {exam published};
+
+% (5) Candidate "Submit exam" -> Administrator "integrity violation?"
+\draw[mflow] (13.65,-0.68) -- (13.65,-1.22) -- (1.28,-1.22) -- (1.28,-9.20) -- (7.15,-9.20) -- (7.15,-9.02)
+  node[mlabel, pos=0.16, above] {event chain + risk};
+
+% (6) Dean "Set result release time" -> Administrator "release time reached?"
+\draw[mflow] (12.80,-6.78) -- (12.80,-7.22) -- (12.35,-7.22) -- (12.35,-7.83)
+  node[mlabel, pos=0.42, below] {releaseAt};
+
+% (7) Administrator "Release instant" -> Candidate release-notice event
+\draw[mflow] (15.05,-8.98) -- (15.05,-9.35) -- (18.28,-9.35) -- (18.28,0.55) -- (15.20,0.55) -- (15.20,0.19)
+  node[mlabel, pos=0.62, above] {1 email / candidate};
+
+% (8) Administrator live-console actions -> the running candidate
+\draw[mflow] (2.82,-8.45) -- (1.12,-8.45) -- (1.12,-1.05) -- (8.95,-1.05) -- (8.95,-0.68)
+  node[mlabel, pos=0.42, below] {warn / terminate / extend / allow reconnect};
+
+% ===========================================================================
+% LEGEND
+% ===========================================================================
+\begin{scope}[shift={(0.30,-10.05)}]
+  \node[anchor=west, font=\small\bfseries] at (0,0) {Legend};
+  \node[evstart] at (2.20,0) {};
+  \node[anchor=west, font=\footnotesize] at (2.48,0) {start event};
+  \node[evend] at (5.05,0) {};
+  \node[anchor=west, font=\footnotesize] at (5.35,0) {end event};
+  \node[task, text width=0.75cm, minimum height=0.42cm, inner sep=0pt] at (7.05,0) {};
+  \node[anchor=west, font=\footnotesize] at (7.60,0) {task};
+  \node[gw, minimum width=1.05cm, minimum height=0.52cm, inner sep=0pt] at (9.20,0) {};
+  \node[anchor=west, font=\footnotesize] at (9.85,0) {exclusive gateway};
+  \node[circle, draw=ink, line width=0.5pt, minimum size=0.34cm, inner sep=0pt] at (12.70,0) {};
+  \node[anchor=west, font=\footnotesize] at (13.00,0) {message catch event};
+  \draw[flow] (15.85,0) -- (16.65,0);
+  \node[anchor=west, font=\footnotesize] at (16.78,0) {sequence flow};
+  \draw[mflow] (19.55,0) -- (20.35,0);
+  \node[anchor=west, font=\footnotesize] at (20.50,0) {message flow};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,219 @@
+% ============================================================================
+%  activity.tex - UML Activity Diagram
+%  DIU Admission: taking an exam, from dashboard to released result.
+%
+%  Source: rebuild_plan S11.1-S11.7 (start checks, one-question delivery, timer
+%  and grace, autosave, submit/expire/terminate -> withheld, scoring
+%  eligibility, scheduled release), S5.3 (autosave hot path) and S12.6
+%  (disconnect / reconnect window).
+%
+%  Build:  pdflatex activity.tex
+%          pdftoppm -r 200 -png activity.pdf activity
+%
+%  SIZE: natural 13.9 x 23.6 cm. At 14 cm wide the scale is 1.01, so every label
+%  keeps its full size and the smallest is ~8 pt in print. The figure is tall:
+%  give it a full page, or place it landscape on a page of its own.
+%
+%  Reading notes:
+%   * the fork has four outgoing edges (question delivery, heartbeat, integrity
+%     detection, autosave); the join collects the threads that continue. The
+%     three terminal outcomes of the violation policy (warn, terminate,
+%     disqualify) leave the diagram from the policy action instead of reaching
+%     the join bar, which is why that action carries no edge back to the join.
+%   * the reconnect decision hangs off the heartbeat thread: inside the window
+%     the candidate resumes on any device, outside it the session is
+%     disqualified. The exam clock never pauses.
+%   * the blue edge is the autosave hot path of S5.3: the WebSocket write lands
+%     in Valkey first, and a worker flushes a batch to Postgres every 10 s.
+%
+%  Omission: the per-section sampling of S11.2 is one action here ("serve one
+%  question at a time"); the 19 detectors are one action here and are listed as
+%  a table in the report; the hourly audit anchor, the retention purge and the
+%  analytics refresh are outside the candidate journey and are not drawn.
+% ============================================================================
+\documentclass[border=6pt,tikz]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{5B6773}
+\definecolor{accent}{HTML}{1A4D8F}
+\definecolor{notefill}{HTML}{F3F5F7}
+\definecolor{storefill}{HTML}{EDF1F5}
+
+\tikzset{
+  act/.style  = {rectangle, rounded corners=2.5pt, draw=ink, line width=0.5pt,
+                 fill=white, align=center, font=\small, text width=3.10cm,
+                 minimum height=0.78cm, inner sep=2.5pt},
+  % fixed-size diamond: deterministic geometry, so gaps can be measured
+  dec/.style  = {diamond, draw=ink, line width=0.5pt, fill=white,
+                 minimum width=3.30cm, minimum height=1.25cm,
+                 align=center, font=\small, inner sep=0pt},
+  bar/.style  = {rectangle, draw=ink, line width=1.5pt, fill=ink},
+  st/.style   = {circle, draw=ink, line width=0.6pt, fill=ink, minimum size=0.30cm, inner sep=0pt},
+  en/.style   = {circle, draw=ink, line width=0.8pt, fill=white, minimum size=0.42cm, inner sep=0pt},
+  enin/.style = {circle, draw=ink, line width=0.4pt, fill=ink, minimum size=0.22cm, inner sep=0pt},
+  fl/.style   = {-{Latex[length=1.5mm,width=1.1mm]}, draw=ink, line width=0.55pt},
+  fllab/.style= {font=\footnotesize, text=muted, fill=white, inner sep=1.1pt},
+  note/.style = {draw=muted, line width=0.5pt, dash pattern=on 2.4pt off 1.8pt,
+                 fill=notefill, align=left, font=\footnotesize, inner sep=4pt, rounded corners=2pt},
+  store/.style= {rectangle, rounded corners=2pt, draw=accent!70, line width=0.5pt,
+                 fill=storefill, align=center, font=\footnotesize, inner sep=3pt},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ===========================================================================
+%  1. ENTRY  x = 4.90
+% ===========================================================================
+\node[st] (start) at (4.90,0) {};
+\node[act, text width=4.10cm] (dash) at (4.90,-1.05) {Open candidate dashboard};
+\node[dec] (win) at (4.90,-2.55) {Exam window\\open?};
+\node[act, text width=4.40cm] (pre) at (4.90,-4.60)
+  {Pre-check: identity, camera,\\Safe Exam Browser (LAB), network};
+\node[dec] (decl) at (4.90,-6.15) {Declaration\\accepted?};
+\node[act, text width=4.40cm] (sess) at (4.90,-7.72)
+  {Server creates session\\(one per registration --- unique)};
+
+\draw[fl] (start) -- (dash);
+\draw[fl] (dash) -- (win);
+\draw[fl] (win) -- node[fllab, pos=0.62, anchor=west, xshift=0.12cm] {yes} (pre);
+\draw[fl] (pre) -- (decl);
+\draw[fl] (decl) -- node[fllab, pos=0.5, anchor=west, xshift=0.10cm] {yes} (sess);
+
+% window closed -> final
+\node[act, text width=3.20cm] (closed) at (10.20,-2.55) {Show ``exam not open''\\and the window times};
+\node[en] (endc) at (12.60,-2.55) {};
+\node[enin] at (12.60,-2.55) {};
+\draw[fl] (win) -- node[fllab, pos=0.5, above] {no} (closed);
+\draw[fl] (closed) -- (endc);
+
+% declaration declined -> back to the pre-check (retry)
+\draw[fl] (decl.east) -- (7.55,-6.15) -- (7.55,-4.60) -- (pre.east);
+\node[fllab, anchor=west] at (7.62,-5.38) {no};
+
+% ===========================================================================
+%  2. FORK : the parallel work of a live session
+% ===========================================================================
+\node[bar, minimum width=8.20cm, minimum height=0.15cm, inner sep=0pt] (fork) at (4.90,-8.85) {};
+\draw[fl] (sess) -- (fork);
+
+\node[act] (serv) at (2.45,-10.00) {Serve one question\\at a time (no key)};
+\node[act] (beat) at (6.75,-10.00) {Heartbeat \&\\disconnect tracking};
+\node[act] (det)  at (2.45,-11.30) {Detect integrity\\events (19 detectors)};
+\node[act] (auto) at (6.75,-11.30) {Autosave answer\\(WebSocket)};
+
+\draw[fl] (2.45,-8.925) -- (serv.north);
+\draw[fl] (6.75,-8.925) -- (beat.north);
+\draw[fl] (serv) -- (det);
+\draw[fl] (beat) -- (auto);
+
+\node[bar, minimum width=8.20cm, minimum height=0.15cm, inner sep=0pt] (join) at (4.90,-12.20) {};
+\draw[fl] (2.45,-11.69) -- (2.45,-12.125);
+\draw[fl] (6.75,-11.69) -- (6.75,-12.125);
+
+% ===========================================================================
+%  3. RECONNECT DECISION  (hangs off the heartbeat thread)
+%     The resume edge runs in the empty band between the fork bar (-8.675)
+%     and the two thread boxes (-9.41), so the label sits in clear air.
+% ===========================================================================
+\node[dec] (rec) at (13.40,-10.00) {Reconnect\\within\\window?};
+\draw[fl] (beat.east) -- (rec.west);
+
+\draw[fl] (rec.north) -- (13.40,-9.20) -- (7.60,-9.20) -- (7.60,-9.61);
+\node[fllab, anchor=north] at (9.40,-9.26) {yes: resume on any device};
+
+% no -> disqualify (terminal)
+\node[act, text width=2.85cm] (disc) at (13.40,-12.15)
+  {Disqualify session;\\clock never paused};
+\draw[fl] (rec.south) -- node[fllab, pos=0.5, anchor=west, xshift=0.10cm] {no} (disc.north);
+
+% ===========================================================================
+%  4. AUTOSAVE HOT PATH : Valkey, then the worker's batched flush
+%     The connector drops down x = 10.75: clear of the join bar (ends 9.00)
+%     and of the policy action (ends 10.40).
+% ===========================================================================
+\node[store, text width=2.05cm] (valkey) at (13.40,-14.25)
+  {Valkey hot store\\{\scriptsize AOF everysec}};
+\node[store, text width=2.05cm] (pg) at (13.40,-15.75)
+  {Postgres\\{\scriptsize multi-row upsert}};
+
+\draw[fl, draw=accent!70] (auto.east) -- (10.75,-11.30) -- (10.75,-14.25) -- (valkey.west);
+\draw[fl, draw=accent!70] (valkey) -- node[fllab, pos=0.5, anchor=west, xshift=0.10cm]
+  {worker: batch flush every 10 s} (pg);
+
+% ===========================================================================
+%  5. POLICY CHECK, TIMER LOOP, SUBMIT
+% ===========================================================================
+\node[dec] (viol) at (4.90,-13.45) {Violation policy\\triggered?};
+\draw[fl] (join) -- (viol);
+
+\node[act, text width=2.40cm] (policy) at (9.15,-13.45)
+  {Server recount\\+ policy:\\warn / terminate\\/ disqualify};
+\draw[fl] (viol) -- node[fllab, pos=0.62, above] {yes} (policy);
+
+\node[dec] (time) at (4.90,-15.60) {Time\\remaining?};
+\draw[fl] (viol) -- node[fllab, pos=0.5, anchor=west, xshift=0.10cm] {no} (time);
+\draw[fl] (policy.south) -- (9.15,-15.60) -- (time.east);
+
+% next cycle -> back to the fork
+\draw[fl] (time.west) -- (0.55,-15.60) -- (0.55,-8.85);
+\node[fllab, rotate=90, anchor=south] at (0.55,-12.20) {yes: next cycle};
+
+\node[act, text width=4.65cm] (score) at (4.90,-17.25)
+  {Flush answers, score on server,\\store result status = \texttt{withheld}};
+\node[act, text width=4.95cm] (pend) at (4.90,-18.50)
+  {Candidate sees ``results will be\\published at \texttt{<releaseAt>}''};
+\node[act, text width=3.45cm] (wait) at (4.90,-19.60) {[wait] release instant};
+\node[act, text width=4.95cm] (rel) at (4.90,-20.80)
+  {Worker flips every result to \texttt{released} in one
+   transaction; queues one email per candidate};
+\node[act, text width=4.10cm] (view) at (4.90,-22.00)
+  {Candidate views result\\(only after release)};
+\node[en] (end) at (4.90,-22.97) {};
+\node[enin] at (4.90,-22.97) {};
+
+\draw[fl] (time) -- node[fllab, pos=0.5, anchor=west, xshift=0.16cm] {no} (score);
+\draw[fl] (score) -- (pend);
+\draw[fl] (pend) -- (wait);
+\draw[fl] (wait) -- (rel);
+\draw[fl] (rel) -- (view);
+\draw[fl] (view) -- (end);
+
+% ===========================================================================
+%  6. SECRECY NOTE
+% ===========================================================================
+\node[note, text width=5.30cm] at (10.25,-18.75)
+  {\textbf{Secrecy guarantee}\\[3pt]
+   No candidate response carries \texttt{is\_correct} or an explanation, and no
+   candidate endpoint returns a \texttt{withheld} result: before the release
+   instant the result route answers \texttt{403 RESULT\_WITHHELD}.};
+
+% ===========================================================================
+%  7. LEGEND
+% ===========================================================================
+\begin{scope}[shift={(0.60,-24.10)}]
+  \node[st, minimum size=0.24cm] at (0,0) {};
+  \node[anchor=west, font=\footnotesize] at (0.32,0) {start};
+  \node[en, minimum size=0.34cm] at (1.90,0) {};
+  \node[enin, minimum size=0.17cm] at (1.90,0) {};
+  \node[anchor=west, font=\footnotesize] at (2.25,0) {end};
+  \node[act, text width=0.80cm, minimum height=0.38cm, inner sep=0pt] at (3.75,0) {};
+  \node[anchor=west, font=\footnotesize] at (4.35,0) {action};
+  \node[dec, minimum width=0.62cm, minimum height=0.40cm, inner sep=0pt] at (6.20,0) {};
+  \node[anchor=west, font=\footnotesize] at (6.95,0) {decision};
+  \node[bar, minimum width=0.80cm, minimum height=0.13cm, inner sep=0pt] at (9.05,0) {};
+  \node[anchor=west, font=\footnotesize] at (9.65,0) {fork / join};
+  \node[store, text width=0.50cm, minimum height=0.34cm, inner sep=0pt] at (11.75,0) {};
+  \node[anchor=west, font=\footnotesize] at (12.35,0) {store};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

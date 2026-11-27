@@ -1,0 +1,58 @@
+{
+  "title": "DIU Admission: A Centralized Aptitude Examination and Proctoring Platform for Daffodil International University",
+  "author": "Md Ariful Islam (ID 0242220005191010)",
+  "supervisor": "Prof. Dr. Bimal Chandra Das",
+  "semester": "Fall 2026",
+  "artifacts": {
+    "paper.tex": {
+      "bytes": 176970,
+      "sha256_16": "722f2087d725762f"
+    },
+    "paper.pdf": {
+      "pages": 96,
+      "page_size": "A4",
+      "overfull_hboxes": 10,
+      "worst_overfull_pt": 1.69482,
+      "sha256_16": "166e5141a094cb2a"
+    },
+    "paper.docx": {
+      "bytes": 19342343,
+      "images": 58,
+      "tables": 31,
+      "sha256_16": "f5527ad657eca87b",
+      "screenshots_downscaled_to": "1400px, quality 88"
+    }
+  },
+  "docx_pipeline": "pandoc 3.1.3; figure refs rewritten .pdf->.png and shots/->docx/; custom column specs and \\multicolumn flattened for pandoc; docx-only figure tree downscaled to 1400px",
+  "bibliography": {
+    "style": "APA-7",
+    "entries": 35,
+    "mechanism": "thebibliography + natbib author-date (biber unavailable)"
+  },
+  "figures": {
+    "screenshots": 48,
+    "tikz_diagrams": 12,
+    "all_screenshots_referenced": true,
+    "placeholders_remaining": 0
+  },
+  "frontmatter": {
+    "roman": "i-xii",
+    "reason": "34 figures pushed List of Figures to 2 pages"
+  },
+  "chapters": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "appendix": [
+    "A Project Reflection"
+  ],
+  "not_measured": [
+    "two-thousand-candidate deadline test",
+    "Safe Exam Browser lab rollout",
+    "SMS notification"
+  ]
+}

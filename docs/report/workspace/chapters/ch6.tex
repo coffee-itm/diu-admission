@@ -1,0 +1,153 @@
+% ============================================================================
+%  CHAPTER 6 — CONCLUSION AND FUTURE SCOPE
+% ============================================================================
+\chapter{Conclusion and Future Scope}
+
+\section{Discussion and Conclusion}
+
+This project designed, built, deployed and tested DIU Admission, a centralized aptitude examination and proctoring
+platform for Daffodil International University. Each objective stated in Chapter 1 is now addressed, and the evidence
+for each is a measurement rather than an assertion.
+
+\textbf{Analysing the admission process and deriving the requirements.} The process was modelled across four
+participant lanes (Figure~\ref{fig:bpmn}), and the requirements were grouped into eight stable areas and enumerated
+as thirty functional and ten non-functional requirements (Tables~\ref{tab:fr} and~\ref{tab:nfr}). The distinctive
+requirement that emerged from the analysis was not a feature but a constraint: the single attempt had to be enforced
+in the data model rather than in a handler, because a handler can be missed and a unique constraint cannot.
+
+\textbf{A governed question bank with three-stage approval.} Implemented as the status transition
+\texttt{draft} $\rightarrow$ \texttt{submitted} $\rightarrow$ \texttt{dept\_approved} $\rightarrow$ \texttt{approved},
+with every transition recording its actor, time and comment, and with approved questions immutable through a
+version-and-link mechanism so that an editorial correction never disturbs a live examination. The transition rules are
+covered by the integration suite, including the case where a Faculty Member attempts the Dean's approval and the
+attempt is refused and not recorded.
+
+\textbf{A server-authoritative examination engine.} Implemented with papers assembled in a single transaction from the
+approved bank, delivered one question at a time, held to a server deadline that the client can only observe through a
+computed clock offset, and autosaved by a sequence-numbered, signable, replayable message path that was tested against
+a sixty-second network cut. The engine's central guarantee — that no candidate-reachable response can contain the
+answer key — is enforced by the response schemas and verified by a test that walks every such route.
+
+\textbf{A multi-vector integrity system judged by the server.} Implemented with nineteen detection vectors on the
+client, a hash-chained append-only event stream, server-side recounting and risk scoring, a configurable violation
+policy, disconnect tracking against an administrator-set reconnect window, and optional on-device webcam detection
+with no video leaving the candidate's machine. The design states its own limit without hedging: a browser detects and
+records, it does not prevent.
+
+\textbf{Scheduled mass release with scoped analytics.} Implemented as an immediately stored but withheld result, a
+release transaction that flips every result at the scheduled instant, and a rate-limited email fan-out, with
+per-program merit lists using competition ranking and five materialized views behind role-scoped analytics.
+
+\textbf{Deployment and verification.} Deployed with the two applications on a hosting platform, the database managed
+off the host, and the API and worker containerized behind an edge that terminates TLS before the host. Verified by 468
+unit tests and 120 integration tests, none failing; by twenty-five end-to-end and accessibility cases; by a k6 load
+test at five hundred simultaneous starts; and by two scale benchmarks at thirty thousand results.
+
+\subsection{What the measurements establish}
+
+Three things are now measured rather than asserted. First, the examination hot path is fast: with five hundred
+candidates starting in the same second, question fetch at the 95th percentile is 166 milliseconds, autosave is 25
+milliseconds, and no request fails, all comfortably inside the stated targets. Second, the rules that carry the
+design are exhaustively tested: the shared domain package, which holds scoring, paper assembly, ranking, the
+violation policy and the reconnect rule, has complete statement, function and line coverage. Third, the two secrecy
+guarantees are testable properties rather than intentions — they are enforced by the response contract and checked on
+every candidate route by a test that would fail if either were broken.
+
+A fourth finding is less comfortable but more useful. The largest single performance improvement in the project came
+not from adding capacity but from removing a lock: the 39.5-second start latency and the forty failed requests of the
+second load run were caused by taking a row lock at the moment every candidate assembled a paper, and moving the
+counted data out of the database removed both symptoms. The database pool increase that followed was a
+straightforward, uninteresting change by comparison. This is the kind of finding a design document predicts and a
+measurement discovers.
+
+\subsection{Limitations}
+
+The limitations are stated without softening, because a reader who is deciding whether to trust this system needs
+them more than they need the achievements.
+
+\textbf{Browser-based detection records rather than prevents.} A candidate with a second device and a language model
+on it defeats the remote security profile. The system detects several correlates of that behaviour — losing focus,
+shrinking the viewport, multiple faces in the camera where the camera is enabled — and it penalizes them on the
+server, but it does not stop them. Only the laboratory profile, which uses an operating-system-level lockdown client
+under supervision, closes that gap, and that requires an institutional commitment to run supervised laboratory
+sittings.
+
+\textbf{The largest scale targets are unmeasured.} The two-thousand-candidate simultaneous start, the deadline
+submission storm and the release of thirty thousand results were not run. They need a staging host sized for the
+expected concurrency, and reporting them from a single development machine would be a fabrication. They are the first
+item of future work.
+
+\textbf{Three operational gaps remain.} Object storage points at a development-only service, so production question
+images and snapshots need a managed bucket; the local email driver does not deliver, so a real provider is needed
+before codes and notices reach candidates; and the pilot host stops when idle, so the service is not continuous
+outside active windows.
+
+\textbf{No live examination has been run.} Every result in this report comes from automated tests, benchmarks and a
+deployed system exercised by its own probe sequences. The system has not yet been used by real candidates under real
+conditions, and the difference between those two situations is always larger than it looks.
+
+\textbf{The bank's quality is not yet measurable.} Item statistics exist and are computed, but they need data from
+real sittings before they can say anything about which questions are weak. Until then the bank's quality rests on
+review alone.
+
+\subsection{What the project taught}
+
+Three lessons would not have come from a design document.
+
+The first is that a constraint is worth more than a check. Every place where the project asked application code to
+enforce a rule about fairness, a bug was possible; every place where it asked the database instead, the rule held
+under concurrency without the handler being clever. The single-attempt rule, the range checks and the append-only
+grants all fall into the second category, and the concurrency suite — forty-one cases attacking them — is the reason
+that claim is credible rather than optimistic.
+
+The second is that stating a limit is a design decision, not a concession. The early versions of this system's
+proctoring description claimed prevention. Rewriting it around detection and server-side penalty did not weaken the
+design; it changed what was built, in the direction of an evidence trail and a policy engine, because once the client
+was understood to be reporting rather than enforcing, the interesting engineering moved to the server, where it
+belongs. A design that overstates its guarantee will be trusted exactly until it is first tested against someone
+clever.
+
+The third is that manual verification of the interface does not compress. The test suites prove the API, the workflow
+and the guarantees, but confirming that a screen renders the right state for the right role still required a human in
+a browser for every screen. This is the slowest part of the work, and no amount of test coverage replaced it.
+
+\section{Scope for Future Developments}
+
+The following extensions are ordered by what they unblock rather than by what they would be pleasant to build.
+
+\begin{itemize}
+  \item \textbf{Complete the unmeasured performance targets.} Run the two-thousand-candidate simultaneous start and
+        the deadline submission storm on staging hardware sized for the expected concurrency, and measure a
+        thirty-thousand-result release end to end including email delivery. Until these are measured, the scaling
+        plan in Chapter 4 is a plan rather than a result.
+  \item \textbf{Roll out the laboratory security profile.} Deploy the lockdown client in a supervised campus
+        laboratory with an address allowlist and seat assignment, and measure its integrity record against the remote
+        profile over the same examination. This is the only change that materially improves what the platform can
+        prevent rather than detect.
+  \item \textbf{Close the three operational gaps.} A managed object storage bucket for question images and webcam
+        snapshots, a production email provider with delivery and bounce reporting, and a host that is not stopped when
+        idle.
+  \item \textbf{Add question types beyond single-answer multiple choice.} Numeric entry and a short
+        working-answer type, kept server-scored, would let subjects that are poorly served by an option-only paper be
+        examined in the same engine.
+  \item \textbf{Tune the bank from real data.} Use the accumulated item statistics to retire ambiguous or
+        non-discriminating items automatically, and to target question-writing effort at the sections and difficulty
+        bands that the bank is short of.
+  \item \textbf{Add short-message-service notification} behind the same provider interface email already uses, so
+        candidates without reliable email access are not excluded from the release notice.
+  \item \textbf{Integrate the university's student records system} as the source of applicant data, removing the
+        duplicate entry and the transcription error that comes with it.
+  \item \textbf{Measure and reduce the candidate payload.} The initial JavaScript budget was set in the plan and was
+        not verified in this project; measuring it and adding a low-bandwidth mode would help candidates on
+        constrained mobile connections, who are the ones most likely to be disadvantaged by a heavy page.
+  \item \textbf{Extend the engine to other institution-wide tests.} The same governed bank, server authority and
+        release pipeline apply to placement and scholarship examinations, which share the problem this project set out
+        to solve.
+\end{itemize}
+
+In conclusion, DIU Admission addresses a problem that a university cannot solve one department at a time. A score
+that decides an applicant's future has to be comparable to the scores of everyone else who applied, earned under
+conditions the institution controls, backed by evidence if it is challenged, and released at a moment the institution
+chooses. This project implements all four properties in one system, measures what can be measured on the hardware
+available, states plainly what has not been measured, and states plainly what no browser can prevent. It is a working
+platform, a tested one, and — in the places that matter most — an honest one.

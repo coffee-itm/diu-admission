@@ -1,0 +1,450 @@
+% ============================================================================
+%  CHAPTER 3 — REQUIREMENT SPECIFICATION
+% ============================================================================
+\chapter{Requirement Specification}
+
+\noindent This chapter presents the requirement specification for DIU Admission: the business process model,
+requirement collection and analysis, use case modelling, activity and sequence diagrams, the project schedule, a SWOT
+analysis, design requirements and the financial plan.
+
+\section{Business Process Modeling}
+
+Figure~\ref{fig:bpmn} shows the proposed business process as swim lanes for the participants. The candidate registers
+with an email address and a chosen program, verifies the address with a one-time password, and registers for the
+examination. A Faculty Member authors questions and submits them for review; the Department Head reviews each one and
+either approves it for the department stage or returns it with a comment; the Dean gives the final approval, after
+which the question enters the bank and becomes immutable. The Dean or an Administrator then creates the examination —
+sections, counts, thresholds, security profile, violation policy, reconnect limit and release time — runs the
+pre-flight check and publishes it.
+
+During the examination the candidate answers under the server's clock while the browser reports integrity events. The
+server applies the policy automatically, and an Administrator watching the live console may additionally warn,
+terminate, extend time or grant a reconnect, every action audited. At the scheduled instant the worker releases every
+result in one transaction and queues one email per candidate; only then can the candidate read the result.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/bpmn.pdf}
+  \caption{Business process model of the centralized admission examination.}
+  \label{fig:bpmn}
+\end{figure}
+
+Three control points in this process carry the design. First, \emph{only an approved question may be served}: the
+paper builder selects exclusively from the approved set, so the workflow is not advisory. Second, \emph{only the
+server may score}: no client message carries a score, and the scoring function is a pure module on the server side
+with no input from the browser other than the selected options. Third, \emph{only the release transaction may unlock a
+result}: the status column is the lock, and the candidate endpoint refuses a locked row.
+
+\section{Requirement Collection and Analysis}
+
+Requirements were collected from four sources. The first was a study of the university's own admission process across
+faculties and departments, including the published admission and program information maintained by the
+university \citep{daffodil2025admission,daffodil2025programs}. The second was the department's project template
+and a previously accepted report from the same department, used to establish the expected structure and level of
+detail rather than the content. The third was a review of existing examination and proctoring platforms, summarised in
+Section~2.2. The fourth, and the one that changed the requirements most, was repeated review of working versions of
+the system, in which the awkward cases — a candidate who loses their network mid-question, a Department Head who
+wants to correct a typo in an approved question, an administrator who must decide whether a warning was deserved —
+forced requirements that no requirements document alone would have produced.
+
+Requirements are identified by stable feature identifiers grouped by area, so that a requirement, its implementation
+and its test can be referred to unambiguously. The identifiers used throughout this report are
+\textsf{F-AUTH} (identity and accounts), \textsf{F-QB} (question bank), \textsf{F-EX} (exam management),
+\textsf{F-TS} (candidate examination experience), \textsf{F-RS} (results and release), \textsf{F-LC} (live console),
+\textsf{F-AN} (analytics) and \textsf{F-AD} (administration). Tables~\ref{tab:fr} and~\ref{tab:nfr} give the
+functional and non-functional requirements.
+
+\begin{longtable}{@{}L{1.5cm}L{3.6cm}L{7.41cm}L{1.4cm}@{}}
+\caption{Functional requirements}\label{tab:fr}\\
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Description} & \textbf{Priority} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Description} & \textbf{Priority} \\
+\midrule
+\endhead
+FR-01 & Candidate registration & Sign-up with full name, email, Bangladeshi mobile number, program, SSC and HSC results and password; the password strength is scored, not merely length-checked. & High \\
+FR-02 & Email verification & Six-digit one-time password, ten-minute expiry, five attempts, sixty-second resend cooldown. An unverified candidate may log in but may not register for an exam. & High \\
+FR-03 & Login and session & Email and password login with a generic error, per-account lockout after five failures, and a per-address rate limit. Access token in memory, refresh token in a secure cookie, rotated on every use. & High \\
+FR-04 & Staff two-factor & Mandatory time-based one-time password for Administrator, Dean and Department Head; optional for Faculty Member; recovery codes. & High \\
+FR-05 & Staff invitation & Staff accounts are invited by a higher role with email link, single use, seventy-two hour expiry, role and scope fixed by the inviter. Candidates alone may self-register. & High \\
+FR-06 & Question authoring & Section, stem, four unique options, correct option, difficulty, explanation, tags and department; optional image. & High \\
+FR-07 & Three-stage approval & \texttt{draft} $\rightarrow$ \texttt{submitted} $\rightarrow$ \texttt{dept\_approved} $\rightarrow$ \texttt{approved}, with \texttt{changes\_requested} and \texttt{rejected} available at either review stage, and \texttt{retired} from approved. Every transition stores actor, time and comment. & High \\
+FR-08 & Immutable approved items & Editing an approved question creates a new draft version linked to the original; the original remains servable until the new version is approved. & High \\
+FR-09 & Bank tooling & Bulk import from CSV with a dry run and a per-row validation report; duplicate detection by vector similarity; review queues with filters and bulk actions; bank-health view of approved counts per section and difficulty. & Medium \\
+FR-10 & Exam definition & Title, registration window, exam window, duration, sections with counts and difficulty mix, shuffle rules, thresholds with per-program overrides, security profile, violation policy, reconnect limit, webcam requirement and release time. & High \\
+FR-11 & Pre-flight and lock & Pre-flight verifies enough approved questions per section and difficulty, working email, and a valid release time. Structural fields lock once any candidate has started. & High \\
+FR-12 & Examination registration & A verified candidate registers for the exam and, where the laboratory profile is used, is assigned a slot and seat. & High \\
+FR-13 & Session start & Checks in order: verified email, registration, slot window, no existing session, declaration timestamp, lockdown-client key if the laboratory profile is in use, camera permission if required. & High \\
+FR-14 & Paper assembly & Server samples per section honouring the difficulty mix, prefers the least-exposed questions, and shuffles question and option order per candidate; the snapshot is stored. & High \\
+FR-15 & One-question delivery & Exactly one question per request, without the correct-option flag and without the explanation; the whole paper is never retrievable in one response. & High \\
+FR-16 & Autosave & A signed message per change with a strictly increasing sequence number; acknowledged by the server; queued locally while offline and replayed on reconnect; already-seen sequences ignored. & High \\
+FR-17 & Server-held timer & The deadline is authoritative; the client derives an offset from the server's time on every message; the server finalises at the deadline plus a grace period. & High \\
+FR-18 & Reconnect & Every gap is recorded with the server-observed and client-reported duration; inside the administrator's limit the candidate resumes on any device, outside it the session is disqualified. & High \\
+FR-19 & Integrity detection & Nineteen detection vectors across tab and window switching, fullscreen exit, viewport shrink, clipboard, context menu, screenshot keys, blocked shortcuts, developer tools, DOM injection, automation, virtual machines, multiple devices, network change, optional webcam proctoring, fast answering, collusion, paper scraping and watermark traceability. & High \\
+FR-20 & Server-side recount and penalty & The server recounts events from the append-only log, recomputes risk, and applies the administrator's policy (warn, terminate, disqualify). Client counters are never trusted. & High \\
+FR-21 & Live console & Real-time table of active sessions with status, progress, time left, risk and violation counts; a filtered alert feed; warn, terminate, extend time and allow reconnect, each audited. & High \\
+FR-22 & Scoring & Server-side at submission or expiry using a pure function; unrounded comparisons with two decimal places stored; per-program thresholds applied where present. & High \\
+FR-23 & Withheld results & A result is stored with status \emph{withheld} and is not returned by any candidate-facing endpoint, which answers 403 with the release time. & High \\
+FR-24 & Scheduled release & A delayed job at the release instant flips every result in one transaction, records the release, writes the audit entry, and queues one email per candidate; a one-minute sweep catches an overdue release. & High \\
+FR-25 & Merit lists & Per program, ranked by percentage descending, then time taken ascending, then submission time; competition ranking; disqualified excluded by default; exportable. & Medium \\
+FR-26 & Analytics & Registration, verification, completion, eligibility split, section averages, score distribution, per-program tables and integrity risk, scoped by the viewer's role. & Medium \\
+FR-27 & AI assistance & Server-side only: question generation saved as draft, question improvement, integrity explanation, bank recommendations and natural-language querying of analytics behind a read-only guard. & Medium \\
+FR-28 & Audit log & Every staff write and every penalty recorded with actor, action, entity, difference, address and time, hash-chained and anchored hourly. & High \\
+FR-29 & Administration & Users and invitations, organizational units, settings for email and the AI provider, and branding. & High \\
+FR-30 & Health and readiness & Liveness and readiness endpoints reporting the state of the database and the cache, for the orchestrator and the edge. & Medium \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{@{}L{3.0cm}L{11.6cm}@{}}
+\caption{Non-functional requirements}\label{tab:nfr}\\
+\toprule
+\textbf{Category} & \textbf{Requirement} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Category} & \textbf{Requirement} \\
+\midrule
+\endhead
+Performance & Autosave and socket acknowledgement at the 95th percentile below 150\,ms at two thousand concurrent sessions; candidate REST responses below 300\,ms at the 95th percentile; analytics endpoints below one second. \\
+Scalability & A stateless API, so replicas may be added without sticky sessions; socket fan-out through the cache's publish/subscribe; batched database writes. \\
+Security & Argon2id password hashing; short-lived access tokens with rotating refresh tokens and reuse detection; mandatory two-factor for privileged staff; authorization in a single policy module with row-level security as a last line; OWASP ASVS Level 2 as the target \citep{owasp2021asvs}. \\
+Data integrity & UUIDv7 keys; unique constraints enforcing one registration per exam and candidate, one session per registration and one result per session; append-only hash-chained event and audit tables with insertion-only grants. \\
+Availability & Liveness and readiness endpoints; restart policies and resource limits per service; a managed database off the application host; a recovery point objective of one hour during examination windows. \\
+Maintainability & Strict TypeScript throughout; one shared pure-domain package; strict linting; conventional commits; a generated API contract that must not drift; layered tests. \\
+Usability & Usable at 360, 768 and 1280 pixels without horizontal scrolling; theme-aware in light and dark; keyboard-operable; WCAG 2.2 AA as the target \citep{w3c2023wcag}. \\
+Compatibility & The two clients run in current desktop and mobile browsers; the candidate application deliberately avoids any feature that would require an extension or a native shell. \\
+Recoverability & Encrypted compressed dumps nightly and hourly during examination windows, both on the host and in object storage, with a documented restore drill. \\
+Observability & Structured logs with correlation identifiers and redaction of personal data; metrics for latency, socket count, queue depth, email delivery and backup age; runbooks for the exam day, failover, restore and secret rotation. \\
+\bottomrule
+\end{longtable}
+
+\section{Use Case Modeling and Description}
+
+Figure~\ref{fig:usecase} shows the actors and their use cases. A guest may browse the public program list and register.
+A candidate manages an account, registers for an examination, sits it, flags questions, submits, and — only after the
+release instant — views the result and the merit position. A Faculty Member authors questions, may use the AI
+assistant to draft or improve one, and sees item statistics. A Department Head reviews at the department stage,
+requests changes and comments. A Dean approves at the final stage, creates and configures examinations, sets
+thresholds, chooses the security profile and the violation policy and the reconnect limit, schedules the release,
+previews results and merit lists, and reviews integrity flags. An Administrator manages users, organizational units and
+the AI and email settings, operates the live console, monitors health and reads the audit log.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/usecase.pdf}
+  \caption{Use case model.}
+  \label{fig:usecase}
+\end{figure}
+
+\subsection{Use case: sit the examination}
+
+\textbf{Actor:} Candidate.
+
+\textbf{Precondition:} The candidate has a verified email address, is registered for an open examination, and has not
+started a session.
+
+\textbf{Main flow:}
+
+\begin{enumerate}
+  \item The candidate opens the dashboard and selects the examination.
+  \item The system shows the rules, the system check and the integrity declaration.
+  \item The candidate accepts the declaration; the acceptance is timestamped.
+  \item The system checks the eligibility conditions of \textsf{FR-13}. If the examination uses the laboratory
+        profile, the lockdown client's configuration key is verified; if the examination requires a camera, the
+        camera is checked.
+  \item In one transaction the system assembles the paper from the approved bank, stores the snapshot with the
+        question identifiers, item versions and option permutation, sets the deadline, and issues a session key.
+  \item The system returns the first question together with a server timestamp, from which the client derives the
+        clock offset.
+  \item The candidate answers, and each change is autosaved with a sequence number and acknowledged.
+  \item The candidate submits and confirms the counts of answered, unanswered and flagged questions.
+  \item The system flushes answers synchronously, scores them, and stores the result as \emph{withheld}.
+  \item The system informs the candidate that results will be published at the release time.
+\end{enumerate}
+
+\textbf{Alternative flows:}
+
+\begin{itemize}
+  \item A detected integrity event is reported to the server, which re-counts it and applies the policy: a warning is
+        shown while the session continues, or the session is terminated or disqualified and the candidate is told so.
+  \item The connection drops. The client queues messages locally. If the candidate reconnects within the limit the
+        session resumes with the same deadline; otherwise the session is disqualified.
+  \item The deadline passes without a submission. The server finalises the session during the grace period and scores
+        whatever was saved.
+\end{itemize}
+
+\textbf{Postcondition:} The session is terminal, a result exists with status \emph{withheld}, and nothing about the
+score is visible to the candidate.
+
+\subsection{Use case: approve a question}
+
+\textbf{Actors:} Department Head, then Dean.
+
+\textbf{Precondition:} A Faculty Member has submitted a question within a department.
+
+\textbf{Main flow:}
+
+\begin{enumerate}
+  \item The Department Head opens the review queue, filtered to their department and the submitted status.
+  \item The system shows the question, its options, the indicated correct option and the explanation.
+  \item The Department Head approves it, moving it to the department-approved stage, or requests changes with a
+        comment, returning it to the author.
+  \item The Dean opens the faculty-level queue and reviews department-approved questions.
+  \item The Dean approves, and the question becomes \texttt{approved} and immutable, or requests changes, returning it
+        to the author.
+\end{enumerate}
+
+\textbf{Alternative flows:} At either stage the reviewer may reject outright with a reason. If the author edits an
+already-approved question, a new draft version is created and linked, and the original remains in service.
+
+\textbf{Postcondition:} The question is either in the bank and immutable, back with its author, or rejected; in every
+case the transition records the actor, the time and the comment.
+
+\section{Activity Diagram}
+
+Figure~\ref{fig:activity} shows the activity flow of taking the examination. The window is checked first; if it is not
+open the candidate sees a countdown and cannot start. The pre-check verifies the camera where required, fullscreen and
+the network, and the declaration must be accepted. Session start performs the assembly transaction and then the flow
+forks into four concurrent activities: question delivery, heartbeat, integrity detection and autosave.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{figures/activity.pdf}
+  \caption{Activity flow of taking the examination.}
+  \label{fig:activity}
+\end{figure}
+
+The integrity branch is the one that decides the outcome in the difficult cases. When a detector fires, the client
+reports the event; the server does not accept the client's own count but re-counts from the event stream, recomputes
+the risk, and compares that against the administrator's policy. Only then does it warn, terminate or disqualify. The
+reconnect branch follows the same principle: the gap is recorded with both durations, and the administrator's limit
+decides whether the candidate resumes.
+
+Once the deadline is reached or the candidate submits, the flows join: the server flushes, scores and stores a
+\emph{withheld} result, and the activity suspends until the release instant, when results are released and mailed.
+
+\section{Sequence Diagram}
+
+Figure~\ref{fig:sequence} shows the messages exchanged for one session across the candidate's browser, the API, the
+hot-state store, the database and the worker.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{figures/sequence.pdf}
+  \caption{Sequence of one examination session, from start to scheduled release.}
+  \label{fig:sequence}
+\end{figure}
+
+The start sequence is the heaviest exchange. The API runs its checks, then in a single database transaction assembles
+the paper, stores the snapshot with the deadline, and writes the encrypted session key; it then warms the hot state so
+that subsequent autosave writes do not touch the database. The client receives the first question and a server
+timestamp, and from that point the loop is short: an answer arrives, is validated against the session and its
+sequence number, is written to the hot store and appended to the event stream, and is acknowledged with a fresh
+server timestamp. Every ten seconds the worker batch-flushes the dirty sessions to the database, so at two thousand
+concurrent candidates the database sees roughly two hundred batched rows per second instead of thousands of single
+writes.
+
+Submission is the exception to the asynchrony: the server flushes synchronously, scores, and writes a
+\emph{withheld} result before replying. The release is a separate exchange entirely, driven by the worker at the
+scheduled instant and touching every result in one transaction before any email is queued.
+
+\section{Gantt Chart}
+
+The project was planned over one semester, from September to December 2026, as shown in
+Figure~\ref{fig:gantt}. The plan and the event differ in instructive ways. Analysis and design overlapped the start of
+implementation rather than preceding it, because the question-bank workflow only became concrete once it was being
+built. Testing began in the middle of the project and continued to the end, which is why the two largest defects it
+found — the row-lock contention at examination start and the unbounded memory in result recomputation — were found
+while there was still time to fix them rather than at the end. Deployment, hardening and documentation occupied the
+final weeks.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gantt.pdf}
+  \caption{Project schedule across the eighteen weeks of the semester.}
+  \label{fig:gantt}
+\end{figure}
+
+\section{SWOT Analysis}
+
+A SWOT analysis was conducted to evaluate the internal and external factors affecting the project.
+
+\begin{table}[htbp]
+\centering
+\caption{SWOT analysis matrix}
+\label{tab:swot}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}L{7.3cm}L{7.3cm}@{}}
+\toprule
+\textbf{Strengths} & \textbf{Weaknesses} \\
+\midrule
+S1. One governed question bank serves all thirteen programs, so scores are comparable. &
+W1. No live examination has yet been run at full scale; the two-thousand-candidate and deadline-storm targets are
+unmeasured. \\
+S2. Server authority over time, paper, score, risk and penalty makes the result defensible. &
+W2. Browser-based detection records rather than prevents; a candidate with a second device is detected only with the
+optional camera, and even then imperfectly. \\
+S3. Integrity evidence is durable and tamper-evident: an append-only, hash-chained event log, anchored hourly. &
+W3. The laboratory profile depends on the university installing and supervising a lockdown client, which is an
+institutional commitment rather than a software feature. \\
+S4. Scheduled simultaneous release removes both the leak and the unfairness of an instant result. &
+W4. Object storage still points at a development-only service at the time of writing, which is insufficient for
+production question images and snapshots. \\
+S5. Business rules live in one pure, exhaustively tested package shared by server and both clients. &
+W5. The email driver does not deliver in the local stack; a real provider is required before a live examination. \\
+S6. The quality gates are measurable: 588 automated tests pass and the domain package is fully covered. &
+W6. The current pilot host stops when idle, so service is not continuous outside active windows. \\
+\midrule
+\textbf{Opportunities} & \textbf{Threats} \\
+\midrule
+O1. The same engine can run any university-wide aptitude, placement or scholarship test. &
+T1. A candidate with a second device and an AI model defeats remote detection; only the laboratory profile plus
+supervision closes it. \\
+O2. Accumulated item statistics allow the bank to improve each cycle, and let weak or ambiguous items be retired
+automatically. &
+T2. Dependence on a managed database provider: an outage or a connectivity change is outside the project's control. \\
+O3. Other institutions running per-department admission tests face the same four problems and could adopt the same
+design. &
+T3. Institutional adoption requires coordination across thirteen departments and three staff roles; the system cannot
+succeed as a technical artefact alone. \\
+O4. Regulators and accreditation bodies increasingly expect evidence behind high-stakes assessment decisions, which
+this system produces by construction. &
+T4. The temptation to overstate what proctoring achieves is a reputational threat if a dispute later exposes the
+limit. \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\section{Design Requirements}
+
+Table~\ref{tab:designreq} lists the platform, software and hardware requirements used to build and run DIU Admission.
+Every component is open source and every version is pinned in the lockfile, so the same build is reproducible.
+
+\begin{longtable}{@{}L{3.3cm}L{5.44cm}L{5.6cm}@{}}
+\caption{Design requirements}\label{tab:designreq}\\
+\toprule
+\textbf{Requirement type} & \textbf{Details} & \textbf{Purpose} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Requirement type} & \textbf{Details} & \textbf{Purpose} \\
+\midrule
+\endhead
+Programming languages & TypeScript 5.9 throughout, server and client; SQL for schema and hardening scripts & One language across the contract boundary, with strict type checking \\
+Client frameworks & React 19 with the React Compiler, Vite, React Router 7, Tailwind CSS v4, shadcn/ui on Radix primitives, TanStack Query, Zustand, React Hook Form with Zod, Recharts, Motion & Two single-page applications with a token-driven design system \\
+Server framework & Node.js 24 LTS, Fastify 5, Zod 4 request and response validation, Fastify WebSocket, Helmet, CORS, rate limiting, cookie handling & A stateless REST and WebSocket API with validated responses \\
+Data access & Drizzle ORM with drizzle-kit migrations over postgres.js, configured for a transaction-mode pooler & Typed schema, versioned migrations and predictable pooling \\
+Database & Supabase PostgreSQL with the pgvector extension; schema in a dedicated namespace; row-level security & A managed primary database, off the application host \\
+Cache and queue & Valkey 8 with append-only persistence; BullMQ for background jobs & Hot session state, presence, rate limiting, publish/subscribe and job queues \\
+Object storage & An S3-compatible bucket with presigned access & Backups, webcam snapshots, imports and question images \\
+Email & Nodemailer with React Email templates behind a provider interface & Verification, invitations, resets and result notices \\
+AI provider & Any OpenAI-compatible endpoint, configured by an administrator with an encrypted key and a model per task & Question assistance, insights and integrity explanations, server-side only \\
+Edge and containers & Caddy in the container stack; Docker images on Alpine with a non-root user and explicit CPU and memory limits & TLS handling, security headers, static files and resource isolation \\
+Virtualization & Docker Compose with profiles for development, production, monitoring and backup & One command starts the system; the same images scale out \\
+Test tooling & Vitest for unit and integration, Testcontainers for a real database and cache, Playwright with axe for end-to-end and accessibility, k6 for load & Four test layers as described in Chapter 5 \\
+Version control and CI & Git with conventional commits and commit linting; continuous integration running lint, type checking, unit, integration, build, dependency audit and image scanning & Reproducible gates on every change \\
+Development environment & Linux; Node.js 24; Docker with Compose v2 & Development and production share the container images \\
+Client devices & Any current desktop or mobile browser; the candidate application is designed for a 360-pixel viewport on a mid-range phone & No installation and no extension on the candidate side \\
+Server minimum & One host with four virtual cores and eight gigabytes of memory for a pilot of up to five hundred concurrent candidates; eight cores and sixteen gigabytes with four to six API replicas for a university-wide examination & Sized against the scaling plan in Chapter 4 \\
+\bottomrule
+\end{longtable}
+
+\section{Financial Plan}
+
+\subsection{Basis of the estimate}
+
+Two points are stated before any figure. First, the development itself cost nothing in licences: the whole stack is
+open source, and development used free service tiers. Second, the plan is derived from the components the codebase
+\emph{actually uses}, not from a commercial revenue model. DIU Admission is an internal institutional platform; it does
+not sell anything, so a revenue projection would be fiction. What the university needs to know is what running the
+system costs and what running the examination costs today.
+
+All figures are estimates prepared for planning, in Bangladeshi Taka (BDT), converted at roughly BDT~122 to the US
+dollar. Prices change; the assumptions are stated with each line so they can be re-costed.
+
+\subsection{Project Budget Breakdown}
+
+Table~\ref{tab:budget} costs the five component groups the architecture actually requires.
+
+\begin{longtable}{@{}L{0.7cm}L{3.9cm}L{2.5cm}L{2.2cm}L{4.19cm}@{}}
+\caption{Project budget breakdown (first year, estimates)}\label{tab:budget}\\
+\toprule
+\textbf{SL.} & \textbf{Cost item} & \textbf{Category} & \textbf{Estimated cost (BDT)} & \textbf{Remarks} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{SL.} & \textbf{Cost item} & \textbf{Category} & \textbf{Estimated cost (BDT)} & \textbf{Remarks} \\
+\midrule
+\endhead
+1 & AI model API usage & AI & 18{,}000 & Question generation, improvement, integrity explanations and analytics querying. Estimated usage is modest: generation and improvement run during bank building, not during the examination. Twelve months at roughly BDT~1{,}500 per month. \\
+2 & Server infrastructure (API and worker) & Infrastructure & 36{,}000 & A host sized for a university examination window. Running cost is concentrated in the weeks before and during admission, so a flexible monthly plan is assumed rather than an annual commitment. \\
+3 & Domain and TLS & Infrastructure & 3{,}000 & Institutional sub-domain, or an annual registration if a separate name is used; TLS is included at the edge. \\
+4 & Database maintenance & Database & 30{,}000 & Managed PostgreSQL with point-in-time recovery during examination windows, plus the compute add-on required for the window itself. \\
+5 & Object storage & Infrastructure & 6{,}000 & Backups, snapshots and question images; small in volume but continuous. \\
+6 & Transactional email & Infrastructure & 7{,}000 & Verification, invitations, resets and one notice per candidate at release; priced by volume, and the release fan-out is the peak. \\
+7 & Monitoring and uptime & Operations & 0 & The monitoring stack is self-hosted from the same images; the only cost is the host capacity it shares. \\
+8 & Contingency reserve (10\%) & Miscellaneous & 10{,}000 & Buffer for exchange-rate movement and a larger-than-planned examination window. \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Total estimated budget}} & \textbf{110{,}000} & \\
+\bottomrule
+\end{longtable}
+
+\subsection{Cost-Benefit Analysis}
+
+The benefit side of the ledger is the cost of the process being replaced. A paper-based admission test across
+thirteen programs incurs printing, secure transport and storage of papers, invigilation across several sittings,
+manual or optical marking, separate re-checking when a candidate disputes a mark, and — for a two-sitting paper — the
+cost of producing two different papers that must nevertheless be comparable. The digital platform replaces all of
+these with a running cost dominated by a few months of hosting and one managed database, and it removes the second
+paper entirely because the bank can serve a different paper to every candidate from the same approved set.
+
+Table~\ref{tab:costbenefit} frames the comparison. The savings are stated as ranges because the university's actual
+printing, invigilation and marking costs are institutional figures that this project does not have; they are the
+first thing to substitute when the plan is put into use.
+
+\begin{table}[htbp]
+\centering
+\caption{Cost-benefit analysis (first year, estimates)}
+\label{tab:costbenefit}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}L{4.6cm}L{6.74cm}L{3.0cm}@{}}
+\toprule
+\textbf{Benefit or cost} & \textbf{Description} & \textbf{Estimated value (BDT)} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Benefits (avoided institutional cost)}} \\
+Paper production and secure handling & Printing, transport and storage of papers for all sittings replaced by server-assembled papers & 45{,}000 -- 70{,}000 \\
+Invigilation across separate sittings & One centralized sitting per candidate instead of one per department & 60{,}000 -- 90{,}000 \\
+Manual or optical marking and re-checking & Server-side scoring, with recomputation available after a key correction & 40{,}000 -- 60{,}000 \\
+Second-paper production & A different paper per candidate from one bank removes the need to produce two comparable papers & 20{,}000 -- 35{,}000 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Costs}} \\
+Running cost of the platform & As per the budget breakdown above & 110{,}000 \\
+Staff time for bank building and review & Teaching staff authoring and reviewing questions; opportunity cost, not cash & not costed \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Net institutional benefit (first year, before staff time)}} & \textbf{+55{,}000 to +145{,}000} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+The conclusion is deliberately modest: on the figures available, the platform costs less than the process it replaces
+in the first year, and the margin widens in later years because the bank is reused and the hosting cost does not
+grow with it. The larger benefit is not financial at all — it is that the university acquires a defensible,
+comparable result and an evidence trail, which the paper process cannot produce at any price.
+
+\subsection{Funding Sources}
+
+Development was funded by the project author using free service tiers. For institutional operation, three sources are
+realistic: the university's central information-technology budget, since the platform serves the whole institution
+rather than one department; an allocation from the admission office's existing testing budget, which the platform
+partly replaces; and, for the laboratory security profile, the existing computer-laboratory provision, since the
+lockdown client runs on hardware the university already owns and supervises.
+
+Because the running cost is dominated by the examination windows rather than by continuous load, costs scale with
+actual use: capacity can be raised for the admission period and reduced afterwards. The platform's own analytics and
+audit reports provide the monthly figures against which the budget can be tracked.

@@ -1,0 +1,203 @@
+% ============================================================================
+%  architecture.tex - Deployment architecture (as actually running)
+%  DIU Admission: browser, the Docker host VM, and the managed cloud services.
+%
+%  Source: docs/runbooks/vercel-vm.md (verified production topology) and the
+%  experimental log S5 (environment C): platform edge -> nginx :80 -> Caddy
+%  :8080 -> api:3000; two SPAs on Vercel on separate origins; Supabase
+%  PostgreSQL + pgvector reached through the Supavisor pooler (:6543 for
+%  application traffic, :5432 for migrations); Valkey 8 in the VM with AOF
+%  everysec and a 10 s worker batch flush (S5.3); Cloudflare R2 over the S3
+%  API; the SMTP provider for mail (S11.7); an OpenAI-compatible AI provider
+%  reached only from the API. The backup container writes pg_dump to a local
+%  volume and to R2.
+%
+%  Build:  pdflatex architecture.tex
+%          pdftoppm -r 200 -png architecture.pdf architecture
+%
+%  SIZE: natural 16.0 x 14.4 cm. At 14 cm wide the scale is 0.875, so service
+%  names print at ~7.9 pt and arrow labels at ~7 pt.
+%
+%  Every arrow carries its protocol and, where it applies, the credential it
+%  presents. TLS terminates at the platform edge, so the nginx -> Caddy -> api
+%  hops are plain HTTP and the VM owns no certificate.
+%  LABELS: every cloud arrow's label is right-aligned just left of the
+%  managed-cloud border (x = 12.10), so no label covers a group border.
+%  CROSSINGS: the backup -> Postgres riser crosses the worker -> SMTP line once.
+%
+%  Omission: the AI provider is one box (question drafting and duplicate
+%  detection are one API-side use of it). Cloudflare Turnstile, Mailpit (local
+%  stack only) and the materialized-view refresh job are not drawn; none of them
+%  changes a protocol or an authority boundary.
+% ============================================================================
+\documentclass[border=6pt,tikz]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{5B6773}
+\definecolor{accent}{HTML}{1A4D8F}
+\definecolor{grpfill}{HTML}{F7F9FB}
+\definecolor{extfill}{HTML}{EDF1F5}
+\definecolor{hostfill}{HTML}{EAF1FA}
+
+\tikzset{
+  svc/.style  = {rectangle, rounded corners=2.5pt, draw=ink, line width=0.6pt,
+                 fill=white, align=center, font=\small, text width=3.2cm,
+                 minimum height=0.86cm, inner sep=2.5pt},
+  host/.style = {svc, fill=hostfill},
+  ext/.style  = {svc, fill=extfill},
+  grp/.style  = {draw=muted, line width=0.7pt, dash pattern=on 3pt off 2pt,
+                 fill=grpfill, rounded corners=3pt},
+  grplab/.style = {font=\small\bfseries, text=accent, inner sep=0pt},
+  ln/.style   = {-{Latex[length=1.6mm,width=1.2mm]}, draw=ink, line width=0.6pt},
+  lbl/.style  = {font=\footnotesize, text=muted, fill=white, inner sep=1.1pt,
+                 align=center, text width=2.05cm},
+  plab/.style = {font=\footnotesize, text=muted, fill=white, inner sep=1.0pt,
+                 align=center},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ===========================================================================
+% GROUPS.  1 unit = 1 cm.
+% ===========================================================================
+\draw[grp] (0.40, 0.75) rectangle (11.20,-1.35);
+\node[grplab, anchor=north west] at (0.58,0.65) {Browser};
+
+\draw[grp] (0.40,-2.55) rectangle (11.20,-11.05);
+\node[grplab, anchor=south west] at (0.58,-10.93) {Cloud VM (Docker host)};
+
+\draw[grp] (12.20, 1.40) rectangle (16.40,-11.80);
+\node[grplab, anchor=south west] at (12.38,-11.68) {Managed cloud};
+
+% ===========================================================================
+% NODES
+% ===========================================================================
+\node[svc, text width=3.30cm] (cand) at (4.10,-0.45) {Candidate SPA\\{\footnotesize origin A}};
+\node[svc, text width=3.30cm] (cons) at (8.70,-0.45) {Staff console SPA\\{\footnotesize origin B}};
+
+\node[host, text width=1.70cm] (ngx) at (2.00,-3.55) {nginx\\{\footnotesize :80}};
+\node[host, text width=1.70cm] (cdy) at (4.70,-3.55) {Caddy\\{\footnotesize :8080}};
+\node[host, text width=2.10cm] (api) at (8.00,-3.55) {api\\{\footnotesize Fastify :3000}};
+
+\node[host, text width=2.60cm] (vky) at (3.50,-6.25)
+  {Valkey 8\\{\footnotesize AOF everysec}};
+\node[host, text width=2.20cm] (wrk) at (7.80,-6.25) {worker\\{\footnotesize BullMQ}};
+
+\node[svc, text width=2.60cm] (vol) at (3.50,-9.40)
+  {local volume\\{\footnotesize pg\_dump files}};
+\node[host, text width=2.20cm] (bak) at (7.80,-9.40) {backup\\{\footnotesize cron container}};
+
+\node[ext, text width=3.20cm] (ver)  at (14.30,-0.60) {Vercel\\{\footnotesize static hosting + CDN}};
+\node[ext, text width=3.20cm] (ai)   at (14.30,-2.45) {AI provider\\{\footnotesize OpenAI-compatible}};
+\node[ext, text width=3.20cm] (r2)   at (14.30,-3.70) {Cloudflare R2\\{\footnotesize S3-compatible}};
+\node[ext, text width=3.20cm] (pg)   at (14.30,-5.70) {PostgreSQL 17 + pgvector\\{\footnotesize Supabase}};
+\node[ext, text width=3.20cm] (smtp) at (14.30,-8.75) {SMTP provider\\{\footnotesize transactional mail}};
+
+% ===========================================================================
+% 1. Vercel serves both SPA builds
+% ===========================================================================
+\draw[ln] (15.60,-0.17) -- (15.60,1.15);
+\draw[ln] (15.60,1.15) -- (8.70,1.15) -- (8.70,-0.02);
+\draw[ln] (8.70,1.15) -- (4.10,1.15) -- (4.10,-0.02);
+\node[plab, anchor=south east] at (12.05,1.22) {HTTPS \textperiodcentered{} serves both SPA builds};
+
+% ===========================================================================
+% 2. Browser -> nginx
+% ===========================================================================
+\draw[ln] (4.10,-0.88) -- (4.10,-1.95) -- (2.00,-1.95) -- (2.00,-3.12);
+\node[plab, anchor=north west, align=left, text width=4.00cm] at (4.25,-1.46)
+  {HTTPS \texttt{/v1/*} \textperiodcentered{} WSS \texttt{/v1/ws}\\
+   TLS ends at the platform edge};
+
+% ===========================================================================
+% 3-4. Edge chain inside the VM
+% ===========================================================================
+\draw[ln] (2.85,-3.55) -- (3.85,-3.55);
+\node[plab] at (3.35,-3.62) {:80};
+\draw[ln] (5.55,-3.55) -- (6.95,-3.55);
+\node[plab] at (6.25,-3.62) {:8080};
+
+% ===========================================================================
+% 5. api -> Valkey (hot store)
+% ===========================================================================
+\draw[ln] (7.20,-3.98) -- (7.20,-4.65) -- (3.50,-4.65) -- (3.50,-5.82);
+\node[plab, text width=3.20cm] at (5.40,-4.71)
+  {RESP :6380 \textperiodcentered{} state, answers, queue};
+
+% ===========================================================================
+% 6. worker -> Valkey (consume the job queue)
+% ===========================================================================
+\draw[ln] (6.70,-6.25) -- (4.80,-6.25);
+\node[plab] at (5.75,-6.32) {dequeue};
+
+% ===========================================================================
+% 7. api -> AI provider (server-only credential)
+% ===========================================================================
+\draw[ln] (8.65,-3.12) -- (8.65,-2.45) -- (12.70,-2.45);
+\node[lbl, anchor=east] at (12.10,-2.75) {HTTPS\\server-only key};
+
+% ===========================================================================
+% 8. api -> R2 (question images, proctor snapshots)
+% ===========================================================================
+\draw[ln] (9.05,-3.70) -- (12.70,-3.70);
+\node[lbl, anchor=east] at (12.10,-4.00) {S3 API\\images, snapshots};
+
+% ===========================================================================
+% 9. api -> Postgres (application traffic and migrations)
+% ===========================================================================
+\draw[ln] (8.00,-3.98) -- (8.00,-5.45) -- (12.70,-5.45);
+\node[lbl, anchor=east] at (12.10,-5.75) {pooler :6543\\migrations :5432};
+
+% ===========================================================================
+% 10. worker -> Postgres (job reads and writes)
+% ===========================================================================
+\draw[ln] (8.90,-6.25) -- (14.30,-6.25) -- (14.30,-6.13);
+\node[lbl, anchor=east] at (12.10,-6.55) {:6543 job\\reads / writes};
+
+% ===========================================================================
+% 11. backup -> Postgres (pg_dump source)
+% ===========================================================================
+\draw[ln] (8.90,-9.40) -- (9.20,-9.40) -- (9.20,-7.15) -- (14.60,-7.15) -- (14.60,-6.13);
+\node[lbl, anchor=east] at (12.10,-7.45) {pg\_dump \textperiodcentered{} read-only};
+
+% ===========================================================================
+% 12. worker -> SMTP (the release mail)
+% ===========================================================================
+\draw[ln] (7.80,-6.68) -- (7.80,-8.15) -- (12.70,-8.15);
+\node[lbl, anchor=east] at (12.10,-8.45) {SMTP\\1 mail each};
+
+% ===========================================================================
+% 13. backup -> local volume
+% ===========================================================================
+\draw[ln] (6.70,-9.40) -- (4.80,-9.40);
+\node[plab] at (5.75,-9.47) {pg\_dump file};
+
+% ===========================================================================
+% 14. backup -> R2 (offsite copy of the dump)
+% ===========================================================================
+\draw[ln] (7.80,-9.83) -- (7.80,-10.40) -- (16.05,-10.40) -- (16.05,-4.13);
+\node[plab, anchor=east] at (11.10,-10.46)
+  {S3 API \textperiodcentered{} daily dump to R2};
+
+% ===========================================================================
+% LEGEND
+% ===========================================================================
+\begin{scope}[shift={(0.70,-12.30)}]
+  \draw[ln] (0,0) -- (1.00,0);
+  \node[anchor=west, font=\footnotesize] at (1.12,0)
+    {network request (arrow = direction of the call)};
+  \draw[grp] (7.30,0.18) rectangle (8.30,-0.18);
+  \node[anchor=west, font=\footnotesize] at (8.42,0) {deployment boundary};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

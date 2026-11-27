@@ -1,0 +1,16 @@
+{
+  "figure_ids": [
+    "gantt",
+    "test-results",
+    "load-test",
+    "scale-benchmarks",
+    "pipeline"
+  ],
+  "captions": {
+    "gantt": "Project schedule across the eighteen weeks of the semester.",
+    "test-results": "Automated test results by package: 468 unit tests and 120 integration tests, none failing.",
+    "load-test": "k6 load test with 500 candidates starting in the same second, before and after the two hot-path fixes.",
+    "scale-benchmarks": "Analytics latency and recompute heap at 30,000 results.",
+    "pipeline": "The governance and authority split of the examination pipeline."
+  }
+}

@@ -1,0 +1,1047 @@
+% ============================================================================
+%  CHAPTER 5 — IMPLEMENTATION AND TESTING
+% ============================================================================
+\chapter{Implementation and Testing}
+
+\noindent This chapter describes how DIU Admission was implemented and how it was tested, and reports the measured
+results. Where a target was not measured, the text says so; Section~5.5.8 lists every such target in one place.
+
+\section{Implementation of Database}
+
+\subsection{Schema as code, applied by migration}
+
+The schema is defined in TypeScript and applied through versioned migration files, so the same schema reaches every
+environment by the same route and a change is reviewable as a diff. On a deployment the migration container runs to
+completion before the API starts, and a failed migration stops the deployment rather than leaving a half-applied
+schema in service. All tables live in a dedicated schema rather than in the default one, so the application's tables
+are unambiguous even on a shared managed database, and every table uses time-ordered UUIDv7 primary keys with
+creation and update timestamps.
+
+The implemented schema has thirty tables and five materialized views. Table~\ref{tab:tables} groups them by module.
+
+\begin{longtable}{@{}L{3.4cm}L{6.04cm}L{4.9cm}@{}}
+\caption{Main database tables by module}\label{tab:tables}\\
+\toprule
+\textbf{Module} & \textbf{Tables} & \textbf{Notes} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Module} & \textbf{Tables} & \textbf{Notes} \\
+\midrule
+\endhead
+Identity and org & \texttt{faculties}, \texttt{departments}, \texttt{programs}, \texttt{users}, \texttt{staff\_scopes}, \texttt{candidate\_profiles} & Org hierarchy; role on the user; scope rows carry the faculty or department a staff member is limited to \\
+Authentication & \texttt{refresh\_tokens}, \texttt{otp\_codes}, \texttt{invitations} & Refresh tokens in families for reuse detection; codes and invitation tokens stored only as hashes \\
+Question bank & \texttt{sections}, \texttt{questions}, \texttt{question\_options}, \texttt{question\_reviews}, \texttt{question\_comments} & The correct-option flag lives only in \texttt{question\_options}, which no candidate code path selects; questions carry a version and a link to the previous version \\
+Examinations & \texttt{exams}, \texttt{exam\_slots}, \texttt{registrations} & Section plan, thresholds and overrides, security profile, violation policy and reconnect limit are stored as structured values on the exam \\
+Sessions & \texttt{sessions}, \texttt{session\_answers}, \texttt{session\_events}, \texttt{disconnects}, \texttt{proctor\_snapshots} & The paper snapshot, deadline and encrypted session key are per session; the event stream is append-only and hash-chained \\
+Results and integrity & \texttt{results}, \texttt{integrity\_reviews}, \texttt{result\_releases}, \texttt{notifications} & The result carries the thresholds actually used and a history of recomputations \\
+System & \texttt{settings}, \texttt{ai\_jobs}, \texttt{audit\_logs}, \texttt{audit\_anchors} & Secrets encrypted at rest; AI jobs carry token accounting; the audit log is append-only and anchored hourly \\
+\bottomrule
+\end{longtable}
+
+\subsection{Constraints that carry the design}
+
+Four constraints do work that application code should not be asked to do.
+
+\textbf{Single attempt.} A registration is unique per examination and candidate, a session is unique per
+registration, and a result is unique per session. The rule that a candidate may sit an examination once is therefore a
+property of the data. A resume path returns the existing session because creating a second one is impossible, which
+removes an entire class of bug rather than defending against it.
+
+\textbf{Range and state validity.} Percentages are constrained to the zero-to-one-hundred range, statuses to
+enumerated sets, and the deadline is constrained to be later than the start time. These are cheap constraints that
+turn a whole family of programming errors into an insertion failure.
+
+\textbf{Append-only history.} The session event stream and the audit log grant the application's database role
+insertion only — update and delete are revoked. Each row stores the hash of its predecessor over a canonical
+serialisation of the row, so a later modification, by anyone with database access, is detectable. The worker anchors
+the latest audit hash to object storage hourly, which means tampering is detectable even if the whole database is
+replaced.
+
+\textbf{Transaction boundaries.} Starting a session, submitting one, recomputing results and releasing them are each a
+single transaction. Partial success is not a state the system can be observed in.
+
+\subsection{Hardening}
+
+The database is not addressed as its owner from application code. Three roles exist: an owner role that holds the
+schema and runs migrations, a runtime role with the privileges the application actually needs, and a read-only role
+used by the analytics querying feature so that a generated query cannot modify anything. Row-level security is enabled
+as a deny-by-default last line, the platform's automatic data interface is disabled, and the vector extension is
+installed in a controlled way rather than being available to the runtime role at will.
+
+Application secrets — the AI provider key, the mail password, staff two-factor secrets and session keys — are
+encrypted with an application key and stored as ciphertext. The session key is returned once, over TLS, to the client
+that requested it.
+
+\section{Implementation of Front-End Design}
+
+\subsection{The candidate application}
+
+The candidate application was implemented as a small set of routes — landing, sign-up, verification, login, password
+reset, dashboard, pre-check, the examination, the submitted page and the result — with the examination itself isolated
+behind an authentication guard and its own full-bleed layout. Navigation is linear and role-independent, because a
+candidate has exactly one role and one journey; the only branching is whether the candidate is registered, whether the
+window is open, and whether a session already exists.
+
+Figure~\ref{fig:candidate-front} shows the landing page and the dashboard of the running application. The dashboard
+states the single next action rather than presenting a menu: the candidate sees whether their slot is open, the exam
+they are registered for, a three-step progress indicator covering register, take the test and result, the window and
+the venue, and one primary button. The three-step indicator is the whole of the candidate's mental model of the
+process, which is why it is rendered as a progress element rather than as text.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-landing.png}
+    \caption{Landing page}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-dashboard.png}
+    \caption{Dashboard}
+  \end{subfigure}
+  \caption{The candidate application: the public landing page and the post-login dashboard.}
+  \label{fig:candidate-front}
+\end{figure}
+
+Figure~\ref{fig:candidate-precheck} shows the pre-check and declaration screen, which is the point at which the
+integrity contract is first made explicit to the candidate. Three things in this screen are worth noting because they
+are design decisions rather than decoration. The system check reports the internet connection, fullscreen support and
+the minimum screen width as pass or fail before the candidate is allowed to proceed. The rules are numbered and
+written in plain language — leaving the tab is recorded, the clipboard and developer tools are blocked and recorded,
+one device only, the timer keeps running while offline, and warnings state how many remain before the session ends. And
+the declaration itself is a single affirmative statement that names the behaviour it prohibits, including the use of AI
+tools on a second device, so that no candidate can later claim they did not know what was being asked of them.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,trim=0 0 0 0,clip]{figures/shots/candidate-precheck.png}
+    \caption{System check}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-precheck-declaration.png}
+    \caption{Declaration}
+  \end{subfigure}
+  \caption{The pre-check and integrity declaration that a candidate must accept before a session is created.}
+  \label{fig:candidate-precheck}
+\end{figure}
+
+\subsection{The examination session}
+
+Once the declaration is accepted the candidate lands in the examination screen shown in
+Figure~\ref{fig:candidate-exam}. The layout is fixed for the whole session because moving controls between questions
+is a usability defect in a timed test. The header carries the exam title, the remaining time and the connection state;
+the body carries one question at a time with its five options; the right rail carries the question map, which marks
+each question as answered, flagged or untouched so that a candidate can see their own progress without leaving the
+current question; and the footer carries the four navigation actions. The timer is rendered from the server
+timestamp plus the derived clock offset, so changing the system clock does not move it.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-exam.png}
+    \caption{Question in progress}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-exam-answered.png}
+    \caption{Answered question}
+  \end{subfigure}
+
+  \vspace{6pt}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-exam-submit-dialog.png}
+    \caption{Submit confirmation}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-exam-warning.png}
+    \caption{Proctor warning}
+  \end{subfigure}
+  \caption{The examination screen: a question in progress, a question already answered, the confirmation shown before
+  a submission is accepted, and the blocking modal a candidate receives when a member of staff sends a warning from
+  the live console. The question map in the right rail distinguishes answered, flagged and untouched questions.}
+  \label{fig:candidate-exam}
+\end{figure}
+
+The warning in Figure~\ref{fig:candidate-exam}(d) is worth pausing on, because it is the one interaction in the
+examination that originates outside the candidate's own browser. It is sent by a staff member from the live console
+with a reason attached, it arrives over the console's own socket rather than the candidate's, and the candidate
+cannot dismiss it without acknowledging it, which records the acknowledgement in the same event log as everything
+else. A candidate who never receives a warning sees no difference; a candidate who does has a permanent record that
+they were told.
+
+Figure~\ref{fig:candidate-aftermath} follows the session to its end. The submission screen is deliberately bare: it
+confirms that the paper was received and states when results will be available, and it shows nothing else, because a
+score displayed at submission is a score that has to be defended before it has been verified. The dashboard then
+carries the submitted state until the release, and the result route resolves to a withheld card for as long as the
+release instant is in the future. The withheld card is not a placeholder for a load failure: it is the same route
+that will render the score, reading the same registration, deciding only that the release time has not yet passed.
+This is why a candidate cannot reach a score by editing the URL — there is no score in the response to edit into
+view.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-submitted.png}
+    \caption{Submission receipt}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-dashboard-submitted.png}
+    \caption{Dashboard after submission}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-result-withheld.png}
+    \caption{Withheld result}
+  \end{subfigure}
+  \caption{The end of the candidate journey: the submission receipt, the dashboard in its submitted state, and the
+  result route returning a withheld card with the scheduled release time and no score.}
+  \label{fig:candidate-aftermath}
+\end{figure}
+
+Figure~\ref{fig:candidate-account} shows the account screens. Registration collects name, email, phone and password,
+and the password is scored for strength on entry rather than accepted and then rejected; the login screen is the
+public entry point for a returning candidate and carries the application's identity panel so that a candidate arriving
+from a link can tell they are in the right place.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-signup.png}
+    \caption{Registration}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-login.png}
+    \caption{Sign in}
+  \end{subfigure}
+  \caption{The candidate account screens: registration and sign in.}
+  \label{fig:candidate-account}
+\end{figure}
+
+\subsection{The staff console}
+
+The console was implemented with a role-filtered navigation tree rather than a per-role set of pages, so a screen exists
+once and appears only to the roles that may use it. The navigation groups the work the way staff think about it:
+\emph{work} (home, questions, review queue, exams), \emph{operations} (live console, integrity, results), \emph{insight}
+(analytics, ask the data) and \emph{administration} (users, organizational units, settings, audit log, system health).
+A staff member sees only the groups their role and scope permit.
+
+Figure~\ref{fig:console-front} shows the two entry points to the console: its sign-in screen and the role-scoped home
+dashboard, which is where a staff member's pending work is collected. The home dashboard is the only screen whose
+contents differ by role, because it is composed from the tasks the signed-in role is actually able to complete.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-login.png}
+    \caption{Console sign in}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-home.png}
+    \caption{Role-scoped home}
+  \end{subfigure}
+  \caption{The console sign-in screen and the role-scoped home dashboard.}
+  \label{fig:console-front}
+\end{figure}
+
+Figure~\ref{fig:console-questions} shows the question list. It is the screen a Faculty Member and a Department Head
+spend the most time in, so it carries the full filter set — free-text search over the stem, status, section,
+difficulty, and a \emph{mine only} switch — with server-side pagination and a status badge per row. The counts in the
+header are scoped: the same screen shows a Department Head only their own department's questions.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/shots/console-questions.png}
+  \caption{The question list in the staff console, showing the filter set and per-row status.}
+  \label{fig:console-questions}
+\end{figure}
+
+Figure~\ref{fig:console-live} shows the live console during an examination window. It is the one screen in the console
+that is designed for speed rather than for deliberation: a header of six counters — registered, started, online,
+offline, submitted, terminated — a session table with columns for candidate, status, progress, time left, risk and
+violations, a filter row for status and risk, and a separate alert feed with a sound toggle. The four interventions an
+administrator may make are attached to each row and each requires a reason, which is written to the audit log.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-live-console.png}
+  \caption{The live console, showing the session counters, the session table and the alert feed.}
+  \label{fig:console-live}
+\end{figure}
+
+Figure~\ref{fig:console-live-phases} shows the same screen at the other end of the window, after the candidates have
+submitted. The counters move with the sessions rather than with the clock — started becomes submitted, online becomes
+offline, and the risk column keeps the final computed risk for a session that has ended, because the reviewer who
+reads it afterwards needs the value that was penalized, not a live recomputation against a state that no longer
+exists.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-live-after.png}
+    \caption{After submission}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-live-console-dark.png}
+    \caption{Dark mode}
+  \end{subfigure}
+  \caption{The live console after the examination window has closed, and the same screen in dark mode.}
+  \label{fig:console-live-phases}
+\end{figure}
+
+Figure~\ref{fig:console-analytics} shows the analytics screen. It is built on the materialized views described in
+Section~5.1 and is scoped in the same way as the question list: the same component renders a university-wide view for
+an Administrator or university-scoped Dean and a faculty view for a faculty-scoped Dean, because the scope is applied
+in the query rather than in the screen.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-analytics.png}
+  \caption{The analytics screen, rendering role-scoped aggregates from the materialized views.}
+  \label{fig:console-analytics}
+\end{figure}
+
+\subsection{Examination setup}
+
+An examination is created in two screens. Figure~\ref{fig:console-exams} shows the examination list, which carries the
+lifecycle status of each examination and the slot count, and Figure~\ref{fig:console-exam-builder} shows the creation
+form, where the Dean or Administrator sets the sections, the marks per section, the pass mark, the timer, the integrity
+profile, the reconnect window, the question-selection policy and the schedule. The form validates before submission, so
+a contradictory policy is refused in the browser rather than at the moment a candidate tries to start.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/shots/console-exams.png}
+  \caption{The examination list, showing lifecycle status and registered candidates per examination.}
+  \label{fig:console-exams}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-exam-builder.png}
+  \caption{The examination builder, step 1 of 5: the basics and the locked-examination banner that appears once a
+  candidate has started.}
+  \label{fig:console-exam-builder}
+\end{figure}
+
+The builder is a five-step wizard rather than one long form, and Figure~\ref{fig:console-exam-builder-steps} shows the
+remaining four steps. Splitting it this way was a usability decision forced by the domain: the sections step has to be
+complete before the thresholds step can validate, and the thresholds have to be complete before the security profile
+can show what a violation actually costs the candidate. Each step validates on its own and the wizard refuses to
+advance with a contradiction, so a Dean who sets a pass mark above the achievable total is stopped at the step where
+the mistake was made instead of at the moment the examination opens.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-exam-builder-sections.png}
+    \caption{Sections and difficulty mix}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-exam-builder-thresholds.png}
+    \caption{Pass and originality thresholds}
+  \end{subfigure}
+
+  \vspace{6pt}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-exam-builder-security.png}
+    \caption{Security profile and detectors}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-exam-builder-release.png}
+    \caption{Result release schedule}
+  \end{subfigure}
+  \caption{The remaining steps of the examination builder: per-section counts and difficulty mix, the pass and
+  originality thresholds, the security profile with its individual detector switches, and the scheduled result
+  release.}
+  \label{fig:console-exam-builder-steps}
+\end{figure}
+
+Step 4 is the one that matters most for the system's character. Each detector — tab and focus change, clipboard,
+screen capture, developer tools, automation, virtual machine, multiple devices, webcam — can be switched on or off and
+carries its own penalty and threshold, so the same platform can run a low-stakes practice test with almost nothing
+enabled and a high-stakes admission test with everything enabled, without a code change and without a second
+deployment. Step 5 sets the release instant, and it is the only place a result becomes visible to a candidate.
+
+Figure~\ref{fig:console-exam-detail} shows the detail view of a created examination, which is the screen used after
+creation to review the resolved configuration, the assembled sections and the candidates registered for the
+examination. It is read-only on the configuration by design: once candidates are registered, changing the marks or the
+timer would change the meaning of scores already recorded, so a change requires a new examination.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-exam-detail.png}
+  \caption{The examination detail view: resolved configuration, sections and registered candidates.}
+  \label{fig:console-exam-detail}
+\end{figure}
+
+\subsection{The question workflow in the console}
+
+Figure~\ref{fig:console-question-editor} shows the question editor. The stem, the five options, the marked correct
+option, the section, the difficulty and the explanation are entered on one screen, and the editor states the
+versioning rule at the point of editing: an approved question is never edited in place, so saving a change to one
+creates a new version and leaves the approved body and its answer key intact for every paper already assembled from it.
+The explanation field is stored with the question but is never sent to a candidate route.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-question-editor.png}
+  \caption{The question editor, showing the stem, options, answer key, classification and explanation fields.}
+  \label{fig:console-question-editor}
+\end{figure}
+
+Figure~\ref{fig:console-review-queue} shows the review queue that a Department Head uses to act on submitted
+questions. Each row is a question awaiting a decision, the decision is recorded with a comment, and the comment and the
+actor are written to the audit log, which is what lets the approval chain be reconstructed afterwards.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/shots/console-review-queue.png}
+  \caption{The review queue: questions awaiting a Department Head's decision.}
+  \label{fig:console-review-queue}
+\end{figure}
+
+\subsection{Integrity, results and administration}
+
+Figure~\ref{fig:console-integrity} shows the integrity screen. It lists the flagged sessions with the violation type,
+the count and the risk band, and it is the screen from which a reviewer reads the evidence behind a penalty: each entry
+resolves to the individual events with their server timestamps, and the events are the hash-chained log rather than a
+client-reported summary.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-integrity.png}
+  \caption{The integrity screen: flagged sessions with violation type, count and risk band.}
+  \label{fig:console-integrity}
+\end{figure}
+
+Figure~\ref{fig:console-integrity-detail} is the screen behind a single flagged session, and it is the one that
+decides whether the integrity system is defensible or merely assertive. From left to right it carries the candidate's
+time-per-question profile against the cohort, the session panel with the standard checks and their state, and the
+event timeline with each event's server timestamp, its hash-chain verification mark and the staff warning that was
+sent during the session. A reviewer arriving at a disputed penalty can read the same evidence the penalty was
+computed from, in order, with the chain verifying each step — and the decision panel on the right records the
+reviewer's outcome and reason as a new audited event rather than overwriting the original.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-integrity-detail.png}
+  \caption{The integrity case detail: time-per-question profile, session evidence panel, hash-chain-verified event
+  timeline including a staff warning, and the decision panel.}
+  \label{fig:console-integrity-detail}
+\end{figure}
+
+Figure~\ref{fig:console-results} shows the results screen, which is where a staff member reviews the ranking before a
+release and where a release is scheduled. The screen keeps the release as a separate, explicit action from the
+computation: computing a rank does not publish it, and the published result is the same value for every candidate
+until the scheduled instant.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-results.png}
+  \caption{The results screen: ranking review and scheduled release.}
+  \label{fig:console-results}
+\end{figure}
+
+Figure~\ref{fig:console-admin} groups the administration screens. The user list carries role and organizational scope
+per account, the organizational-units screen edits the faculty and department tree that every scope is expressed
+against, and the settings screen carries the institute-level values — the security profile defaults, the warning
+thresholds and the reconnect window. The audit log screen lists every staff write with actor, action, target and time,
+which is the record the approval and intervention trails resolve to.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-users.png}
+    \caption{Users and roles}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-org-units.png}
+    \caption{Organizational units}
+  \end{subfigure}
+
+  \vspace{6pt}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-settings.png}
+    \caption{Institute settings}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-audit-log.png}
+    \caption{Audit log}
+  \end{subfigure}
+  \caption{The administration screens: users and roles, the organizational-unit tree, institute settings and the audit
+  log.}
+  \label{fig:console-admin}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-health.png}
+    \caption{System health}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-ask-data.png}
+    \caption{Ask the data}
+  \end{subfigure}
+  \caption{The system health screen, which reports the API, database, hot-state and worker dependencies, and the
+  natural-language query screen, which answers a question over the analytics views through the server-side model
+  rather than through a client-held key.}
+  \label{fig:console-health}
+\end{figure}
+
+\subsection{Style presets and colour modes}
+
+Both applications implement the two style presets and the three colour modes described in Section~4.1 through the
+token pipeline, and the presets are switchable at run time without a reload. Figure~\ref{fig:dark-mode} shows six
+screens rendered in dark mode. The dark treatment is not an inverted copy of the light one: each token is given a
+dark value chosen for the dark surface, so contrast and hierarchy hold in both modes and the screens do not become a
+photographic negative of themselves.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-dashboard-dark.png}
+    \caption{Candidate dashboard}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-home-dark.png}
+    \caption{Staff console home}
+  \end{subfigure}
+
+  \vspace{6pt}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/candidate-landing-dark.png}
+    \caption{Candidate landing page}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-questions-dark.png}
+    \caption{Question list}
+  \end{subfigure}
+
+  \vspace{6pt}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-question-editor-dark.png}
+    \caption{Question editor}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-review-queue-dark.png}
+    \caption{Review queue}
+  \end{subfigure}
+
+  \vspace{6pt}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-integrity-dark.png}
+    \caption{Integrity review}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/shots/console-results-dark.png}
+    \caption{Results}
+  \end{subfigure}
+  \caption{The same screens in dark mode, from a separately stepped token set rather than an automatic inversion. The
+  dense tabular screens — the question list, the editor, the review queue, the integrity list and the results table —
+  are the ones a dark palette is most likely to break, which is why they are shown here.}
+  \label{fig:dark-mode}
+\end{figure}
+
+Figure~\ref{fig:console-gallery} shows the component gallery, which is a development-only route in the console. Every
+component is rendered in each of its states and in both style presets on one page, so a token change is reviewed
+against the whole component set at once rather than discovered screen by screen during a demonstration.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shots/console-gallery.png}
+  \caption{The component gallery: every component in its states, in both style presets, on one development-only route.}
+  \label{fig:console-gallery}
+\end{figure}
+
+\section{Implementation of Interactions}
+
+\subsection{The client contract}
+
+Both applications talk to the API through one typed client built on the same schemas the server validates against. A
+response that does not match its schema is a type error at build time and a validation failure at run time, which
+means a contract change cannot silently reach a screen. The client attaches the correct application header so the
+server can distinguish a staff session from a candidate session, refreshes an expired access token transparently and
+repeats the request, and derives a clock offset from the server timestamp returned on every response, keeping the
+offset as the median of the last several samples so that one slow response cannot move the timer.
+
+\subsection{The autosave path}
+
+Autosave is the interaction the examination depends on. Each change produces a message carrying a strictly increasing
+sequence number, the question identifier, the chosen option and a client timestamp, signed with the session key. The
+server validates the session, rejects a sequence number it has already seen, writes the answer into the hot state and
+appends the event to the stream, and acknowledges with a fresh server timestamp. The client keeps a local queue of
+unacknowledged messages in the browser's storage; on reconnect it replays them in order, and the server's
+already-seen rule makes the replay idempotent. The interval of the batch flush from the hot state to the database is
+ten seconds by default and is a tunable, because the right value is a trade between write amplification and how much
+would be lost in a host failure.
+
+\subsection{The socket and its fallback}
+
+The examination channel is a WebSocket, and the console channel is a second WebSocket. A client that cannot establish
+a socket falls back to REST for state changes, which keeps a candidate on a restrictive network in the examination
+rather than out of it. Only one active socket is permitted per session: when a second connection announces the same
+session, the earlier one is closed and the event is recorded. This is what makes a second device visible rather than
+invisible, and it is one of the design's more useful side effects.
+
+\subsection{How integrity events are reported}
+
+Each detector in the candidate application reports a typed event with the data that makes it meaningful — for
+example, a focus-loss event carries its duration, and a viewport-shrink event carries the observed and expected
+dimensions. The client batches these and sends them on its existing socket. The server then does the work that
+matters: it does not increment a client-supplied counter, it re-counts the events it has received and stored,
+recomputes the risk score from them, compares the result against the examination's policy, and applies the outcome.
+This is why a candidate who tampers with their own client can produce noise but cannot change their own risk score.
+
+\subsection{Server-side AI}
+
+AI features are reached only from the server. A Faculty Member requesting question generation sends a description to
+the API, which calls the configured provider with the stored key, validates the model's response against the question
+schema, and saves the result as a draft tagged as generated — the ordinary review workflow then applies, so an AI
+question has no easier path into the bank than a hand-written one. The analytics querying feature is stricter: the
+model is given the names of the analytics views and asked for a single read-only statement, and the statement is
+executed as the read-only database role with a row limit, so a mistaken or adversarial generation cannot read the
+transactional tables or modify anything.
+
+\section{Testing Implementation}
+
+Testing was carried out at four levels, each chosen for what it can actually prove.
+
+\subsection{Unit tests}
+
+The pure packages are the ones worth testing exhaustively, because they hold the rules the whole system depends on:
+scoring and eligibility bands, paper assembly including the difficulty mix and the preferred-exposure rule, ranking
+with competition placement, the violation policy thresholds, the reconnect window boundaries, the authorization policy
+matrix, and the shared schemas. Tests run on every change and are fast enough that a developer runs them while
+working rather than before pushing. Coverage of the shared domain package is enforced, and currently stands at 100 per
+cent of statements, functions and lines with 98.84 per cent of branches.
+
+Client-side units cover what cannot be checked by reading the code: the token-refresh path including a refresh that
+arrives while a request is in flight, the clock-offset calculation, the local autosave queue and its replay order, and
+one test per integrity detector.
+
+\subsection{Integration tests}
+
+Integration tests exercise real routes against a real database and a real cache, started per run in containers, with
+only the AI provider and the bot-check service mocked, because mocking them would test nothing. This is the layer
+where the system's defining guarantees are verified:
+
+\begin{itemize}
+  \item \textbf{Answer-key secrecy.} A test walks every candidate-reachable route and asserts that no response can
+        contain the correct-option flag or an explanation. This is the test that makes the contract-level secrecy
+        claim in Chapter 2 meaningful.
+  \item \textbf{Withheld-result secrecy.} A test asserts that a candidate requesting a result before the release
+        instant receives a 403 carrying the release time and nothing else.
+  \item \textbf{Single attempt under concurrency.} Forty-one cases attack the start path, including simultaneous
+        starts, the deadline and grace boundaries, and replay attempts.
+  \item \textbf{The socket guarantee.} A test cuts the network for sixty seconds in the middle of a session and
+        asserts that nothing is lost, and another runs two API replicas and asserts that a violation seen by one
+        reaches a console connected to the other, and that a terminate issued on the second reaches the candidate on
+        the first.
+  \item \textbf{Policy and scope.} The authorization matrix is tested for every role and action, and scoped queries
+        are tested to confirm that a Department Head cannot see another department's candidates.
+\end{itemize}
+
+The suite refuses to run against the production database, because it recreates the application schema. A guard
+inspects the configured host and aborts unless it is a throwaway instance, which is why the suite can be aggressive
+without being dangerous.
+
+\subsection{End-to-end tests}
+
+End-to-end tests drive real browsers against a running system and follow five journeys: the candidate journey from
+sign-up through verification and the examination to submission; the question journey from a Faculty Member's draft
+through department review to the Dean's approval; examination operations including the live console and an
+administrator terminating a session; the release journey from the scheduled instant to a candidate reading their
+result; and the camera journey. A separate specification runs the candidate journey at three viewport widths
+including 360 pixels, and an accessibility specification runs a browser-based audit against the primary screens.
+
+\subsection{Load tests}
+
+Load testing uses a purpose-built preparation command that creates an examination and registers a stated number of
+candidates with usable tokens, followed by a script in which each virtual candidate starts, then repeatedly fetches a
+question, waits a realistic few seconds, sends a signed answer with a heartbeat, and finally submits. The scenario is
+deliberately worst-case: every candidate starts in the same second, which is the heaviest moment the system has.
+
+Two further benchmarks exist for the paths that unit tests cannot reach. One seeds a large number of finished results
+and calls every analytics endpoint through the real routes with real authorization. The other seeds a large number of
+results with full answer sets and runs result recomputation — the operation performed when a question key is corrected
+after an examination — while sampling memory, because the first version of that operation exhausted the heap.
+
+\section{Test Results and Reports}
+
+\subsection{Unit tests}
+
+Table~\ref{tab:unittests} and Figure~\ref{fig:testresults} report the unit results. All 468 tests pass with no
+failures, across thirty-four test files in eleven packages.
+
+\begin{table}[htbp]
+\centering
+\caption{Unit test results by package}
+\label{tab:unittests}
+\small
+\begin{tabular}{@{}L{4.0cm}C{2.2cm}C{2.2cm}@{}}
+\toprule
+\textbf{Package} & \textbf{Test files} & \textbf{Tests} \\
+\midrule
+\texttt{@diu/domain} (business rules) & 10 & 277 \\
+\texttt{@diu/candidate} & 9 & 80 \\
+\texttt{@diu/api} & 6 & 37 \\
+\texttt{@diu/ui} & 3 & 23 \\
+\texttt{@diu/console} & 3 & 22 \\
+\texttt{@diu/api-client} & 1 & 15 \\
+\texttt{@diu/schemas} & 1 & 7 \\
+\texttt{@diu/email} & 1 & 7 \\
+\midrule
+\textbf{Total} & \textbf{34} & \textbf{468} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/test-results.pdf}
+  \caption{Automated test results by package: 468 unit tests and 120 integration tests, none failing.}
+  \label{fig:testresults}
+\end{figure}
+
+Coverage of the shared domain package, which holds the scoring, paper-assembly, ranking, policy and reconnect rules,
+is reported in Table~\ref{tab:coverage}. Full statement coverage of a rule package means that every branch of
+eligibility classification and every boundary of the reconnect window has been executed, which is precisely what a
+high-stakes examination requires.
+
+\begin{table}[htbp]
+\centering
+\caption{Coverage of the shared domain package}
+\label{tab:coverage}
+\small
+\begin{tabular}{@{}L{3.6cm}C{3.0cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Coverage} \\
+\midrule
+Statements & 100\,\% \\
+Functions & 100\,\% \\
+Lines & 100\,\% \\
+Branches & 98.84\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Integration tests}
+
+The integration suite runs ten files containing 120 cases against a real PostgreSQL instance with the vector
+extension and a real cache instance. In the run of 26 November 2026 it completed with 120 passed, none failed, in
+109.8 seconds. The distribution and the guarantee each file protects are given in Table~\ref{tab:integration}.
+
+\begin{table}[htbp]
+\centering
+\caption{Integration test results by file}
+\label{tab:integration}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}L{5.4cm}C{1.4cm}L{7.4cm}@{}}
+\toprule
+\textbf{File} & \textbf{Cases} & \textbf{What it protects} \\
+\midrule
+\texttt{session-concurrency} & 41 & Simultaneous starts, the single-attempt rule, deadline and grace boundaries \\
+\texttt{auth} & 16 & Registration, codes, lockout, refresh rotation and reuse detection \\
+\texttt{exams} & 16 & Definition, structural lock after first start, pre-flight, slots \\
+\texttt{session} & 16 & Answer-key secrecy and withheld-result secrecy \\
+\texttt{p3} (AI and bank) & 13 & Provider settings, query guard, duplicate detection, bank health \\
+\texttt{questions} & 5 & Workflow transitions and versioning \\
+\texttt{staff} & 5 & Invitations, two-factor authentication, scope rules \\
+\texttt{ws} (socket channel) & 4 & Message flow, sequence replay rejection, the single-socket rule \\
+\texttt{system} & 3 & Liveness, readiness and the error envelope \\
+\texttt{analytics} & 1 & Scoped aggregates from the materialized views \\
+\midrule
+\textbf{Total} & \textbf{120} & 120 passed, 0 failed, 109.8\,s \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Four named cases are worth quoting because they are the ones that make the design's claims testable rather than
+aspirational: \emph{``scans every candidate-reachable response for key material''},
+\emph{``flips every result, unlocks the portal and queues one email per candidate''},
+\emph{``hello, welcome, answer acknowledgement; a sixty-second network cut loses nothing''}, and
+\emph{``a violation on replica A reaches a console on replica B; terminate from B reaches the candidate on A''}.
+
+\subsection{End-to-end tests}
+
+Twenty-five end-to-end cases were implemented across eight specifications: eight responsive cases covering three
+viewport widths, five accessibility cases running a browser-based audit, four candidate-journey cases, four landing
+cases, and one each for the question journey, the operations journey, the release journey and the camera journey. The
+journeys are run against the running system rather than a mock, which is what makes them able to catch the class of
+defect that unit tests structurally cannot — a screen that renders the right data in the wrong order, or a
+confirmation that never appears.
+
+\subsection{Load tests}
+
+Table~\ref{tab:load} and Figure~\ref{fig:loadtest} report the load results for 500 candidates starting in the same
+second. Four runs were made, and the second and third are the interesting ones because they are where two real defects
+appeared and were fixed.
+
+\begin{table}[htbp]
+\centering
+\caption{k6 load test: 500 candidates starting in the same second}
+\label{tab:load}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}C{1.0cm}L{3.95cm}C{1.6cm}C{1.5cm}C{1.5cm}C{1.5cm}L{1.6cm}@{}}
+\toprule
+\textbf{Run} & \textbf{Change} & \textbf{Start p95} & \textbf{Question p95} & \textbf{Autosave p95} & \textbf{Submit p95} & \textbf{Failures} \\
+\midrule
+1 & Baseline & --- & 451\,ms & 29\,ms & --- & 0 \\
+2 & (unchanged) & 39.5\,s & 812\,ms & 227\,ms & 894\,ms & 40 / 12{,}000 \\
+3 & Exposure counters moved to the cache; no row locks at start; single-flight caches & 7.7\,s & 486\,ms & 26\,ms & 74\,ms & 0 \\
+4 & Database pool 10 $\rightarrow$ 20 & \textbf{4.2\,s} & \textbf{166\,ms} & \textbf{25\,ms} & \textbf{96\,ms} & \textbf{0 / 13{,}000} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/load-test.pdf}
+  \caption{k6 load test with 500 candidates starting in the same second, before and after the two hot-path fixes.}
+  \label{fig:loadtest}
+\end{figure}
+
+Run 2 produced forty failed requests out of twelve thousand and a start latency of 39.5 seconds at the 95th
+percentile. The cause was not throughput but contention: the code counted how often each question had been served by
+taking a row lock on the counter at the moment of paper assembly, and with every candidate assembling a paper in the
+same instant those locks serialised the whole cohort. Moving the counters into the cache, so that the hot path takes
+no locks in the database at all, removed both the failures and the latency; raising the database connection pool then
+took the start time to 4.2 seconds. The final run also processed more requests than any earlier run with zero
+failures.
+
+\subsection{Scale benchmarks}
+
+Two benchmarks measure the paths that a request-oriented load test does not reach. The first seeds thirty thousand
+finished results across all programs with twelve answers each — 360,000 answer rows — refreshes the materialized
+views, and calls every analytics endpoint forty times through the real routes with real authorization as an
+administrator and as a Department Head. The results are in Table~\ref{tab:analytics} and Figure~\ref{fig:scale}.
+
+\begin{table}[htbp]
+\centering
+\caption{Analytics at 30,000 results}
+\label{tab:analytics}
+\small
+\begin{tabular}{@{}L{8.2cm}C{3.4cm}@{}}
+\toprule
+\textbf{Step} & \textbf{Time} \\
+\midrule
+Seed 30,000 results and 360,000 answers & 7.3\,s \\
+Refresh all five materialized views (concurrently) & 488\,ms \\
+Worst endpoint at the 95th percentile (\texttt{summary}, administrator) & 7.1\,ms \\
+All fourteen endpoint-and-role combinations, p95 range & 2.2--7.1\,ms \\
+\midrule
+Stated target for analytics endpoints & $<$ 1\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The second benchmark seeds thirty thousand results with sixty answers each — 1.8 million answer rows — and runs
+result recomputation in one transaction while sampling memory every hundred milliseconds. The API container is limited
+to 768 megabytes with a heap limit of 432 megabytes. Table~\ref{tab:recompute} reports the runs.
+
+\begin{table}[htbp]
+\centering
+\caption{Result recomputation at 30,000 results (1.8 million answer rows)}
+\label{tab:recompute}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}L{5.49cm}C{1.8cm}C{1.6cm}C{1.6cm}L{3.0cm}@{}}
+\toprule
+\textbf{Run} & \textbf{Recompute} & \textbf{Peak heap} & \textbf{Peak RSS} & \textbf{Result} \\
+\midrule
+Production image under its own limits (768\,MB / 1.5 CPU), paged & 50.7\,s & 147\,MB & 298\,MB & Completed, 30{,}000 changed \\
+Paged at 1{,}000 per page, default heap on a large host & 46.8\,s & 371\,MB & 725\,MB & Completed, 30{,}000 changed \\
+Paged, heap capped at 256\,MB & 53.8\,s & 158\,MB & 494\,MB & Completed, 30{,}000 changed \\
+Unpaged (the original behaviour), heap capped & --- & --- & --- & \textbf{Heap exhausted} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/scale-benchmarks.pdf}
+  \caption{Analytics latency and recompute heap at 30,000 results.}
+  \label{fig:scale}
+\end{figure}
+
+The original implementation loaded every result into memory before writing, and exhausted the heap. Paging the
+operation at a thousand results per page fixed it, and the authoritative figure is the first row, which runs the
+bundled production image under the service's real limits: 50.7 seconds to recompute thirty thousand results with a
+peak heap of 147 megabytes, comfortably inside the container's allowance. This is the benchmark that justified the
+container's memory limit rather than the other way round.
+
+\subsection{Targets measured and targets not measured}
+
+Table~\ref{tab:targets} places every stated non-functional target against the measured value. The rows marked
+\emph{not measured} are stated as such deliberately: they require a staging host sized for the expected concurrency,
+and claiming them on the strength of a single development machine would be dishonest.
+
+\begin{table}[htbp]
+\centering
+\caption{Non-functional targets against measured results}
+\label{tab:targets}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}L{4.31cm}L{4.4cm}L{3.4cm}L{1.8cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Target} & \textbf{Measured} & \textbf{Status} \\
+\midrule
+Autosave and socket acknowledgement p95 & $<$ 150\,ms at 2{,}000 concurrent & 25\,ms at 500 concurrent, simultaneous start & Met at 500 \\
+Candidate REST response p95 & $<$ 300\,ms & 166\,ms (question fetch) & Met \\
+Analytics endpoint p95 & $<$ 1\,s & 7.1\,ms worst endpoint at 30{,}000 results & Met \\
+Shared domain rule coverage & $\geq$ 95\,\% statements & 100\,\% statements, 98.84\,\% branches & Met \\
+Automated test suite & All green & 468 unit + 120 integration passed, 0 failed & Met \\
+2{,}000-candidate simultaneous start & No errors, p95 within budget & not run & \textbf{Not measured} \\
+Deadline submission storm & 2{,}000 submissions within 30\,s, no errors & not run & \textbf{Not measured} \\
+Release of 30{,}000 results & $<$ 10\,s, no email lost & not run at that scale & \textbf{Not measured} \\
+Availability during an examination window & $\geq$ 99.5\,\% & no live examination yet & \textbf{Not measured} \\
+Candidate initial JavaScript & $\leq$ 180\,KB compressed & not measured in this project & \textbf{Not measured} \\
+Data loss on host failure & $\leq$ 10\,s of answers & by design (append-every-second cache persistence and a 10\,s flush interval) & Design target \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{Representative test cases}
+
+Table~\ref{tab:testcases} lists representative cases from across the layers, with the input, the expected result and
+the outcome. These are the cases that correspond to the design's load-bearing claims rather than to its surface.
+
+\begin{longtable}{@{}L{0.9cm}L{3.3cm}L{2.77cm}L{3.4cm}L{1.6cm}L{1.1cm}@{}}
+\caption{Representative test cases}\label{tab:testcases}\\
+\toprule
+\textbf{TC} & \textbf{Case} & \textbf{Input} & \textbf{Expected output} & \textbf{Actual} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{TC} & \textbf{Case} & \textbf{Input} & \textbf{Expected output} & \textbf{Actual} & \textbf{Status} \\
+\midrule
+\endhead
+TC-01 & Candidate registration & Valid name, email, mobile, program and a strong password & Account created; verification code sent; candidate cannot register for an exam yet & As expected & Pass \\
+TC-02 & Email verification & Six-digit code from the mailbox & Account verified; exam registration permitted & As expected & Pass \\
+TC-03 & Login lockout & Five wrong passwords, then the correct one & Generic failure throughout; no account enumeration & As expected & Pass \\
+TC-04 & Refresh-token reuse & A refresh token used a second time & The whole token family revoked & As expected & Pass \\
+TC-05 & Two-factor for a privileged role & Administrator login & Enrolment required before any token is issued & As expected & Pass \\
+TC-06 & Unauthorized workflow move & Faculty Member attempts the Dean's approval & Rejected; transition not recorded & As expected & Pass \\
+TC-07 & Approved question edit & Edit an approved question & New draft version created and linked; the original remains servable & As expected & Pass \\
+TC-08 & Answer-key secrecy & Scan every candidate-reachable route & No response contains the correct-option flag or an explanation & As expected & Pass \\
+TC-09 & Withheld result & Candidate requests the result before release & 403 with the release time and no score & As expected & Pass \\
+TC-10 & Single attempt & A second session start for the same registration & The existing session is returned; no second session is created & As expected & Pass \\
+TC-11 & Concurrent start & 500 candidates starting in the same second & No duplicate sessions; no failed requests & As expected & Pass \\
+TC-12 & Paper integrity & Compare two candidates' papers & Different question order and different option order; same section counts & As expected & Pass \\
+TC-13 & Sequence replay & Replay an already-acknowledged answer & Ignored; the stored answer is unchanged & As expected & Pass \\
+TC-14 & Network cut & Sixty seconds offline mid-session & No answers lost; all queued messages replayed; deadline unchanged & As expected & Pass \\
+TC-15 & Reconnect boundary & Reconnect at limit minus one second, at the limit, and one second over & Resumed, resumed, disqualified & As expected & Pass \\
+TC-16 & Violation penalty thresholds & Repeated major violations & Warned at the first, terminated at the configured count; server recount, not the client's count & As expected & Pass \\
+TC-17 & Multi-replica console & A violation on one replica, a console on another & The alert arrives; a terminate issued on the second replica reaches the candidate & As expected & Pass \\
+TC-18 & Offline detection & Heartbeat gap beyond the configured window & Session disqualified; the gap recorded with both durations & As expected & Pass \\
+TC-19 & Scheduled release & Reach the release instant & All results flipped in one transaction; one email queued per candidate; audit entry written & As expected & Pass \\
+TC-20 & Merit ranking & Tied percentages, different times & Competition ranking applied; ties broken by time taken ascending & As expected & Pass \\
+TC-21 & Role-scoped query & Department Head requests another department's candidates & Not returned & As expected & Pass \\
+TC-22 & AI query guard & A generated statement that is not read-only, or names a transactional table & Rejected before execution & As expected & Pass \\
+TC-23 & Readiness & Readiness endpoint with the database reachable & Reports the database and cache as available & As expected & Pass \\
+TC-24 & Accessibility & Automated audit of the primary screens & No violations at the target level & As expected & Pass \\
+\bottomrule
+\end{longtable}
+
+\subsection{Deployment verification}
+
+The deployed topology was verified rather than assumed, and the verification found three defects that no
+single-machine test could have found, because all three live in the arrangement between components.
+
+\begin{table}[htbp]
+\centering
+\caption{Deployment verification over the public endpoint}
+\label{tab:deploycheck}
+\small
+\begin{tabular}{@{}L{8.4cm}L{3.6cm}@{}}
+\toprule
+\textbf{Check} & \textbf{Result} \\
+\midrule
+Liveness, readiness and the public program list & 200 each \\
+Readiness body & Database and cache both reported available \\
+WebSocket upgrade on the examination path & 101, then a real client reaching the open state \\
+Registration, queue, worker, code email, verification, login with a refresh cookie & Complete round trip \\
+Cross-origin resource sharing & Echoes only the configured origins \\
+Cache-control headers through the proxy chain & Preserved \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Defects found by testing}
+
+The defects are reported because they are the evidence that the testing does work. Five are worth recording.
+
+\textbf{Collapsed rate limiting.} The container edge proxy discarded the client address forwarded by the outer proxy
+and substituted the address of the Docker gateway. Every request therefore appeared to come from one address, so a
+limit of ten logins per minute applied to the entire internet once over, and a laboratory-profile address allowlist
+would have tested the wrong address. The fix was to declare the trusted proxy network and the forwarded-address
+header at the edge; the rate-limit key now ends in the true client address, and three differently spoofed forwarded
+addresses were confirmed to share one bucket.
+
+\textbf{Row-lock contention at examination start.} Described in Section~5.5.4: taking a row lock on question-exposure
+counters during paper assembly, with all candidates starting at once, produced a 39.5-second p95 and forty failed
+requests. Fixed by moving the counters into the cache.
+
+\textbf{Heap exhaustion in result recomputation.} Described in Section~5.5.5: loading every result at once exhausted
+the container's heap. Fixed by paging the operation.
+
+\textbf{A backup image carrying a database server it never started.} The backup container's image was derived from a
+full database image, so it carried an entire server binary and its package set for no reason. Rebuilt on a minimal
+base with only the client tools, then verified by performing a real dump and by confirming that the server binaries
+are absent.
+
+\textbf{A malformed forwarded address breaking the client chain at the edge.} A platform egress address arrived with
+a trailing separator and broke the forwarded-address chain, which the edge refused. Fixed by normalising the
+forwarded chain at the edge.
+
+\subsection{Known gaps}
+
+Three gaps were open at the time of writing and are recorded here rather than omitted.
+
+First, object storage points at a development-only service, so the production question images and webcam snapshots
+require a managed bucket before a live examination. Second, the email driver in the local stack writes to a local
+mailbox rather than delivering, so a real provider is required before verification codes and release notices can
+reach candidates. Third, the pilot host is stopped when idle, so service is not continuous outside active windows.
+Table~\ref{tab:targets} records the targets that remain unmeasured, and Section~6.2 makes them the first item of
+future work.

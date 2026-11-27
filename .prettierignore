@@ -5,3 +5,8 @@ server/db/migrations
 docs/rebuild_plan.md
 docs/api/openapi.json
 dist-ssr
+# Vendored skills (pinned in skills-lock.json) — never reformat upstream sources
+.claude/skills
+.agents/skills
+# Generated paper output (docs/report/workspace/build is regenerable)
+docs/report

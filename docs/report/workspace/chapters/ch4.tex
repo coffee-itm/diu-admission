@@ -1,0 +1,276 @@
+% ============================================================================
+%  CHAPTER 4 — DESIGN SPECIFICATION
+% ============================================================================
+\chapter{Design Specification}
+
+\noindent This chapter presents the design of DIU Admission: the front-end design of the two applications, the
+back-end architecture and database design, interaction design and user experience, and the implementation
+requirements.
+
+\section{Front-End Design}
+
+\subsection{Two applications, deliberately separated}
+
+The system ships two single-page applications rather than one. The \emph{candidate application} is small and locked
+down: it renders the landing page, sign-up and verification, the dashboard, the pre-check, the examination itself, the
+submitted page and the result. It contains no charting library, no staff code and no administrative surface. The
+\emph{staff console} is richer: questions, reviews, examinations, the live console, integrity review, results and
+release, analytics, users, organizational units, settings, the audit log and system health.
+
+The separation is not cosmetic. The two applications are served from separate origins, which means a content security
+policy can be set to its strictest for the candidate application without constraining the console, and a cookie set
+for one origin cannot be read by the other \citep{w3c2023000csp}. The candidate application additionally avoids
+any technique that would require an extension or an install, because the candidate is a member of the public who
+should be able to sit the examination in whatever browser they already have.
+
+\subsection{A token-driven design system}
+
+Both applications are built from one component library whose visual properties come entirely from semantic tokens.
+Components never name a colour, a radius or a shadow directly; they reference tokens such as surface, foreground,
+border, primary, accent, success, warning and danger, and a lint rule rejects a raw colour value anywhere in the
+client packages. Two style presets — a modern preset and a more institutional one — change radius, density, shadow
+depth and type scale by switching a single attribute, and light, dark and system modes override the same tokens. The
+practical effect is that the institution can change how the platform looks without any screen being rewritten, which
+matters because an admission test is a public-facing artefact whose visual identity is an institutional decision
+rather than a programming one.
+
+Reading modes are persisted per user and applied before the first paint, so there is no flash of the wrong theme.
+
+\subsection{Candidate application design}
+
+The design brief for the examination interface was \emph{calm and distraction-free}. Everything that is not the
+question, the answer options, the remaining time or the navigation is suppressed. Specifically:
+
+\begin{itemize}
+  \item \textbf{Layout:} a header carrying the section tabs, the timer and the connection state; a single question
+        card; a footer with previous, flag for review, clear answer and next.
+  \item \textbf{Question grid:} a slide-over panel on a phone and a side panel on a desktop, distinguishing four
+        states — not yet visited, answered, skipped and flagged — so a candidate can see their own coverage at a
+        glance.
+  \item \textbf{Timer:} the remaining time derived from the server's deadline and a clock offset computed from the
+        server timestamp on every message. The timer enters a warning state and a pulsing treatment under five
+        minutes, and milestone announcements at ten, five and one minute are written to an assistive-technology live
+        region so a screen-reader user hears them.
+  \item \textbf{The watermark:} a low-opacity tiled overlay carrying the candidate's code and a short session
+        identifier on every question, which makes a photograph of the screen traceable to the session that produced
+        it. Where the institution chooses rendered-image mode, the same watermark is baked into the image server-side.
+  \item \textbf{Reconnect and warning treatment:} a dedicated reconnect screen that explains the situation and the
+        remaining window, and a warning dialogue that cannot be dismissed without being read.
+  \item \textbf{Touch targets:} at least forty-four pixels on the examination screen, high contrast, and no horizontal
+        scrolling at 360 pixels.
+\end{itemize}
+
+\subsection{Staff console design}
+
+The console is designed for staff who work through a queue. It uses a collapsible sidebar whose navigation is filtered
+by the viewer's role, so a Department Head sees their department's queues and nothing else; a command palette for
+navigation without the mouse; breadcrumbs; a scope switcher for staff who hold more than one scope; data tables with
+server-side pagination and filter chips; and empty states that name the next action rather than merely reporting that
+there is nothing to show. Analytics charts are loaded lazily and only on the pages that use them, so the console's
+initial payload does not carry them.
+
+\section{Back-End Design}
+
+\subsection{Principles}
+
+Seven principles govern the back end, and each of them is visible in the code rather than only in this document.
+
+\begin{enumerate}
+  \item \textbf{Server authority.} The browser displays and reports. The server decides the time, the paper, the score,
+        the risk and the penalty.
+  \item \textbf{Statelessness.} Any API replica can serve any request, because no request depends on state held in a
+        previous request on the same process. Hot session state lives in the cache; durable state lives in the
+        database; socket fan-out goes through publish/subscribe rather than sticky routing.
+  \item \textbf{Durable state off the application host.} The primary database is a managed service, so losing the
+        application host does not lose the data.
+  \item \textbf{Hot state in a fast store.} Presence, heartbeats, the autosave buffer, rate-limit counters and queues
+        belong in the cache. Moving them there was the single largest performance change in the project (Chapter 5).
+  \item \textbf{One shared contract.} Scoring, paper assembly, ranking, the violation policy, the reconnect rule and
+        the authorization policy are pure TypeScript with no input or output, used by the API, the worker and both
+        applications. There is exactly one implementation of each rule, so the server and the screen cannot disagree
+        about what a rule says.
+  \item \textbf{Everything in containers.} The same images run in development, in the test environment and in
+        production, so an environment difference is a configuration difference rather than a code difference.
+  \item \textbf{Defence in depth.} Validation at the edge, authorization in one policy module, row-level security in
+        the database as a deny-by-default last line, response schemas that strip secret fields, and an audit record on
+        every staff write.
+\end{enumerate}
+
+\subsection{Module decomposition}
+
+The API is decomposed by capability rather than by layer, with each module holding its own routes and services:
+\emph{authentication} and \emph{users} for identity, invitations and two-factor authentication; \emph{org} for
+faculties, departments and programs; \emph{questions} for authoring, the workflow, comments and import;
+\emph{exams} and \emph{candidate} for definition, scheduling, registration and pre-flight; \emph{sessions} for start,
+state, events, submission and the socket channel; \emph{integrity} for the policy engine, reviews and lockdown-client
+verification; \emph{live} for the console channel; \emph{results} for scoring, merit lists and export;
+\emph{analytics}; \emph{ai}; \emph{settings}; \emph{files} for uploads and presigned access; and \emph{health} for
+liveness and readiness.
+
+A separate worker process consumes the job queue: flushing dirty sessions, sweeping for expired sessions, scoring,
+releasing results, sending email, running AI tasks, embedding questions, computing item statistics, dumping backups,
+checking replica health, purging retained data and anchoring the audit chain.
+
+\subsection{System architecture}
+
+Figure~\ref{fig:architecture} shows the deployed topology.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/architecture.pdf}
+  \caption{System architecture.}
+  \label{fig:architecture}
+\end{figure}
+
+Three features of this topology are worth stating because they differ from the obvious arrangement.
+
+First, \textbf{TLS terminates before the host}. The two applications are served by a hosting platform, and the API is
+reached through an edge that already speaks HTTPS. The host therefore holds no certificate and runs its own edge on
+plain HTTP, behind an ingress that forwards the public hostname. A consequence the design must respect is that the
+application sees the original scheme and host only through forwarded headers, so absolute URLs are built from those
+headers rather than from the request's own notion of its address.
+
+Second, \textbf{the database is reached through a connection pooler} in transaction mode for application traffic, and
+directly for migrations. Transaction-mode pooling means a prepared statement cannot be assumed to survive between
+requests, which the database driver is configured for explicitly.
+
+Third, \textbf{the AI provider and the mail provider are reached only by the server}. No AI call, and no credential
+for one, ever reaches a browser. An administrator sets the base address, the key and the model per task; the key is
+encrypted at rest with an application key and is never returned after it is saved.
+
+\subsection{Database design}
+
+Figure~\ref{fig:er} shows the entity groups and their relationships. All tables live in a dedicated schema and use
+time-ordered UUIDv7 primary keys, generated in the application, which keeps insert locality reasonable and makes the
+identifiers sortable by creation time.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{figures/er.pdf}
+  \caption{Database entity-relationship diagram.}
+  \label{fig:er}
+\end{figure}
+
+The entity groups are:
+
+\begin{itemize}
+  \item \textbf{Identity and organization:} faculties, departments and programs; users with a role; staff scopes
+        carrying a scope type and the faculty or department it refers to; candidate profiles holding the applicant's
+        details and chosen program; refresh tokens in families for reuse detection; one-time-password codes;
+        invitations.
+  \item \textbf{Question bank:} sections; questions with status, department, author, stem, optional image, difficulty,
+        explanation, tags, version and a link to the previous version; options in a separate table with the
+        correct-option flag; reviews recording stage, reviewer, decision and comment; comments; and an
+        embedding vector for duplicate and similarity detection.
+  \item \textbf{Examinations and sessions:} exams carrying the section plan, thresholds, program overrides, security
+        profile, violation policy, reconnect limit and release time; slots; registrations; sessions carrying the paper
+        snapshot, the encrypted session key, the deadline, the risk score and the violation counts; answers; the
+        append-only event stream; disconnect records; and proctoring snapshots.
+  \item \textbf{Results and integrity:} results with section scores, total, percentage, eligibility, failed sections,
+        the thresholds used, a history of recomputations and the released status; integrity reviews; release records;
+        and notifications.
+  \item \textbf{System:} settings with encrypted secrets; AI jobs with token accounting; the hash-chained audit log;
+        and audit anchors.
+\end{itemize}
+
+Three constraints carry the design, and all three are enforced by the database rather than by application code: a
+registration is unique per examination and candidate, a session is unique per registration, and a result is unique per
+session. Together they make the single-attempt rule a property of the data rather than a behaviour of a handler, which
+is why the concurrency suite can attack the rule directly and find nothing.
+
+Two further properties are structural. The session event stream and the audit log are append-only: the application's
+database role holds insertion privileges only, so an application bug cannot rewrite history, and each row carries the
+hash of its predecessor so that a modification — including one made by a database administrator — is detectable by
+verification. And the answer key lives in the options table, which no candidate code path selects; a test scans every
+candidate-reachable response to confirm that neither the key nor an explanation can appear.
+
+Analytics does not run against the transactional tables. Five materialized views hold the aggregates, each refreshable
+concurrently, and the worker refreshes them only when a change counter has moved, so an idle period costs nothing.
+
+\section{Interaction Design and UX}
+
+The interaction design follows one rule above all others: \textbf{the candidate must never need to understand the
+system's internals in order to use it}. A candidate is a nervous eighteen-year-old on a mid-range phone with an
+unreliable connection, and the interface has to work for them.
+
+\subsection{Plain language instead of status names}
+
+Internal status values are never shown. Where the data model says \texttt{TERMINATED} or \texttt{WITHHELD}, the
+interface says ``Your session has been ended'' or ``Your result will be published on \ldots''. Where the model says
+\texttt{dept\_approved}, the console says ``Approved by department, awaiting the Dean''. This is the single change
+that most improved the interface during development, and it was driven by watching a non-technical reviewer use an
+early version.
+
+\subsection{Feedback and error prevention}
+
+Every state change is acknowledged. Loading states are skeletons rather than spinners that hide layout, so the page
+does not jump when content arrives. Errors appear next to the field that caused them, in the language of the field
+rather than of the validator. Destructive and irreversible actions — submission above all — are confirmed with the
+counts of answered, unanswered and flagged questions, so the confirmation carries information rather than asking the
+candidate to be sure. Actions are disabled while a request is in flight, so a candidate on a slow connection cannot
+produce two submissions by tapping twice.
+
+\subsection{Reconnect, warning and termination as designed states}
+
+These three states are the ones a candidate is most likely to encounter in a real examination, and each has a
+designed screen rather than a generic error. The reconnect screen states what happened, how much time remains overall,
+and how long the candidate has to return. The warning states which rule was observed and what the consequence of a
+repeat will be. The termination screen states the outcome without inviting argument, and points to the review process.
+None of the three reveals a score or a risk value, because the candidate has no legitimate use for either.
+
+\subsection{Accessibility}
+
+Accessibility was treated as a requirement rather than a pass at the end. The console and the candidate application are
+keyboard-operable throughout with a visible focus indicator; contrast is verified in both colour modes; the timer's
+milestones are announced through a live region; the examination screen supports answering from the number and letter
+keys; and every interactive element carries a stable identifier so that both the automated accessibility audit and the
+end-to-end suite can address it deterministically. The target is level AA of the Web Content Accessibility Guidelines
+\citep{w3c2023wcag}, checked with a browser-based audit in the end-to-end suite.
+
+\subsection{The console's own ergonomics}
+
+Staff work in queues, so the console is built around them: filters persist within a session, selections survive
+pagination, and bulk actions report per-item outcomes rather than a single success message. The live console is the
+exception to the console's otherwise unhurried design — it is a real-time table with an alert feed, refreshed over a
+socket, because during an examination the administrator's job is to notice things as they happen. Its four actions —
+warn, terminate, extend time, allow reconnect — are the ones that must be available in seconds, and each requires a
+reason, which is recorded in the audit log.
+
+\section{Implementation Requirements}
+
+Table~\ref{tab:implreq} lists the tools, libraries and frameworks required to implement the design, with the purpose
+each serves. The full list of design requirements, including hardware and environment, is in Table~\ref{tab:designreq}
+of Chapter 3.
+
+\begin{longtable}{@{}L{3.1cm}L{5.84cm}L{5.4cm}@{}}
+\caption{Implementation requirements}\label{tab:implreq}\\
+\toprule
+\textbf{Component} & \textbf{Tool or technology} & \textbf{Purpose} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Component} & \textbf{Tool or technology} & \textbf{Purpose} \\
+\midrule
+\endhead
+Candidate application & React 19, Vite, React Router 7, Tailwind CSS v4, TanStack Query, Zustand, React Hook Form with Zod, IndexedDB via idb-keyval & The landing, authentication, dashboard, examination and result experience, with a local queue that survives a lost connection \\
+Staff console & The same stack plus TanStack Table and Recharts (lazy) & Queues, tables, the live console and analytics \\
+Component library & shadcn/ui on Radix primitives, lucide icons & Accessible primitives owned in the repository rather than imported as an opaque dependency \\
+Webcam proctoring & MediaPipe tasks in a Web Worker & On-device face and object detection so no video leaves the candidate's machine \\
+API & Node.js 24, Fastify 5, Zod 4 validation on requests and responses, Fastify WebSocket, Helmet, CORS, rate limiting, cookie handling, health checks & The REST and WebSocket surface, with response validation that makes secrecy a contract \\
+Business rules & A pure TypeScript package with no input or output & Scoring, paper assembly, ranking, violation policy, reconnect rule and authorization policy, shared by every process \\
+Data access & Drizzle ORM and drizzle-kit over postgres.js & Typed schema, versioned migrations, pooling configured for a transaction-mode pooler \\
+Database & Supabase PostgreSQL with pgvector & The managed primary database and vector similarity for duplicate detection \\
+Cache and queue & Valkey 8 with append-only persistence, BullMQ & Presence, heartbeats, the autosave buffer, rate limits, socket fan-out and background jobs \\
+Background jobs & A separate worker process & Session flushing, expiry sweeps, scoring, scheduled release, email, AI tasks, item statistics, backups and audit anchoring \\
+Storage & An S3-compatible bucket & Backups, snapshots, imports and question images \\
+Email & Nodemailer with React Email templates & Verification codes, invitations, resets and result notices, behind a provider interface \\
+AI & Any OpenAI-compatible endpoint & Question generation and improvement, integrity explanation, bank recommendations and analytics querying, server-side only \\
+Client testing & Vitest with jsdom and Testing Library & Component and hook behaviour, including token refresh and clock synchronisation \\
+Server testing & Vitest with Fastify injection and Testcontainers & Route and workflow behaviour against a real database and a real cache \\
+End-to-end testing & Playwright with axe-core & The candidate, review, operations, release and camera journeys, plus accessibility and responsive checks at three widths \\
+Load testing & k6 with a purpose-built preparation command & A simultaneous-start scenario with a stated number of candidates and a full question-and-answer cycle each \\
+Containers & Docker and Docker Compose with profiles & Development, production, monitoring and backup, with non-root images and explicit CPU and memory limits \\
+Edge & Caddy & TLS termination in the container stack, security headers, static assets and the API reverse proxy with health checking \\
+Continuous integration & Lint, type check, unit, integration, build, dependency audit and image scanning on every change & The gates a change must pass before it is merged \\
+\bottomrule
+\end{longtable}

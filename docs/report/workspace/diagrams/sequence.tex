@@ -1,0 +1,192 @@
+% ============================================================================
+%  sequence.tex - UML Sequence Diagram
+%  DIU Admission: one candidate session, from start to released result.
+%
+%  Source: rebuild_plan S11.1 (start checks and session creation), S11.2
+%  (one question at a time), S11.3 (server deadline and grace), S11.4
+%  (autosave), S11.5 (submit / expire / terminate -> withheld), S11.6
+%  (scoring eligibility), S11.7 (scheduled release), S5.3 (autosave hot path:
+%  Valkey first, worker batch flush every 10 s) and S12.6 (heartbeat and the
+%  reconnect window). S10 gives the 403 RESULT_WITHHELD contract.
+%
+%  Drawn with plain TikZ (fixed lifelines, fixed message pitch) so the geometry
+%  is deterministic and no message label can collide. pgf-umlsd is not used.
+%
+%  Build:  pdflatex sequence.tex
+%          pdftoppm -r 200 -png sequence.pdf sequence
+%
+%  SIZE: natural 14.7 x 24.6 cm. At 14 cm wide the scale is 0.95, so the
+%  smallest label (the group tags, scriptsize) stays above 7 pt in print. If
+%  the whole page is too tall, print this figure on a page of its own.
+%
+%  Ten numbered groups: 1 start session, 2 fetch question, 3 answer/autosave,
+%  4 heartbeat, 5 integrity detection, 6 worker flush, 7 submit, 8 withheld
+%  result, 9 scheduled release, 10 view result. Solid arrow = request / write,
+%  dashed arrow = response, self-loop = internal job.
+%
+%  Omission: the email is one self-message on the worker; the SMTP provider is
+%  not a lifeline here because the figure is about the exam session, and the
+%  deployed mail path is drawn in architecture.tex. Registration, OTP and login
+%  are covered by the BPMN figure and the use case diagram, not repeated here.
+% ============================================================================
+\documentclass[border=6pt,tikz]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{5B6773}
+\definecolor{accent}{HTML}{1A4D8F}
+\definecolor{notefill}{HTML}{F3F5F7}
+\definecolor{headfill}{HTML}{EAF1FA}
+
+\tikzset{
+  head/.style = {rectangle, rounded corners=2.5pt, draw=ink, line width=0.6pt,
+                 fill=headfill, align=center, font=\small, text width=2.30cm,
+                 minimum height=0.78cm, inner sep=2pt},
+  life/.style = {draw=ink!40, line width=0.5pt, dash pattern=on 2pt off 2pt},
+  msg/.style  = {-{Latex[length=1.6mm,width=1.2mm]}, draw=ink, line width=0.6pt},
+  ret/.style  = {-{Latex[length=1.5mm,width=1.0mm]}, draw=muted, line width=0.5pt,
+                 dash pattern=on 2.6pt off 1.8pt},
+  lbl/.style  = {font=\footnotesize, text=muted, fill=white, inner sep=1.0pt},
+  grp/.style  = {font=\footnotesize\bfseries, text=accent, anchor=north west,
+                 inner sep=0pt},
+  note/.style = {draw=muted, line width=0.5pt, dash pattern=on 2.4pt off 1.8pt,
+                 fill=notefill, align=left, font=\footnotesize, inner sep=4pt,
+                 rounded corners=2pt},
+}
+
+% message: \sreq{source}{target}{y}{label}
+\newcommand{\sreq}[4]{\draw[msg] (#1 |- 0,#3) -- node[lbl, above=2pt] {#4} (#2 |- 0,#3);}
+% response: same but dashed
+\newcommand{\sres}[4]{\draw[ret] (#1 |- 0,#3) -- node[lbl, above=2pt] {#4} (#2 |- 0,#3);}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ---------------------------------------------------------------------------
+% Lifelines.  1 unit = 1 cm.
+% ---------------------------------------------------------------------------
+\node[head] (br)  at (3.10,0) {Candidate\\browser};
+\node[head] (api) at (5.65,0) {API\\(Fastify)};
+\node[head] (vk)  at (8.20,0) {Valkey 8\\{\scriptsize hot store}};
+\node[head] (pg)  at (10.75,0) {Postgres\\{\scriptsize (Supavisor)}};
+\node[head] (wk)  at (13.30,0) {Worker\\{\scriptsize BullMQ}};
+
+\draw[life] (br.south)  -- (3.10,-19.75);
+\draw[life] (api.south) -- (5.65,-19.75);
+\draw[life] (vk.south)  -- (8.20,-19.75);
+\draw[life] (pg.south)  -- (10.75,-19.75);
+\draw[life] (wk.south)  -- (13.30,-19.75);
+
+% ---------------------------------------------------------------------------
+% Group 1 - start the session  (S11.1)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-1.30) {1 start session};
+\sreq{br}{api}{-1.30}{POST /start (JWT)}
+\sreq{api}{pg}{-1.96}{INSERT session --- UNIQUE}
+\sreq{api}{vk}{-2.62}{state + deadline}
+\sres{api}{br}{-3.28}{200 sessionId, deadline}
+
+% ---------------------------------------------------------------------------
+% Group 2 - fetch one question  (S11.2)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-3.94) {2 fetch question};
+\sreq{br}{api}{-3.94}{GET /next (signed)}
+\sreq{api}{vk}{-4.60}{read current item}
+\sres{api}{br}{-5.26}{question (no is\_correct)}
+
+% ---------------------------------------------------------------------------
+% Group 3 - answer and autosave  (S11.4, S5.3)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-5.92) {3 answer / autosave};
+\sreq{br}{api}{-5.92}{ws answer \{id, nonce\}}
+\sreq{api}{vk}{-6.58}{write answer + seq}
+\sres{api}{br}{-7.24}{ws ack \{seq\}}
+
+% ---------------------------------------------------------------------------
+% Group 4 - heartbeat and disconnect tracking  (S12.6)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-7.90) {4 heartbeat};
+\sreq{br}{api}{-7.90}{ws heartbeat}
+\sreq{api}{vk}{-8.56}{liveness timer}
+
+% ---------------------------------------------------------------------------
+% Group 5 - integrity detection  (S12.2)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-9.22) {5 integrity};
+\sreq{br}{api}{-9.22}{ws event \{detector\}}
+\sreq{api}{vk}{-9.88}{risk += weight}
+
+% ---------------------------------------------------------------------------
+% Group 6 - worker flush of the hot store  (S5.3)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-10.54) {6 worker flush};
+\sreq{wk}{vk}{-10.54}{drain batch (10 s)}
+\sreq{wk}{pg}{-11.20}{upsert answers}
+
+% ---------------------------------------------------------------------------
+% Group 7 - submit / expire / terminate  (S11.5)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-11.86) {7 submit};
+\sreq{br}{api}{-11.86}{POST /submit}
+\sreq{api}{vk}{-12.52}{final flush}
+\sreq{api}{pg}{-13.18}{score + session\_events}
+\sres{api}{br}{-13.84}{200 (no score)}
+
+% ---------------------------------------------------------------------------
+% Group 8 - withheld result  (S11.6, S10)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-14.50) {8 withheld result};
+\sreq{br}{api}{-14.50}{GET /result}
+\sreq{api}{pg}{-15.16}{read (withheld)}
+\draw[msg, draw=accent] (api |- 0,-15.82) -- (br |- 0,-15.82);
+\node[lbl, text=accent] at (4.38,-15.72) {403 RESULT\_WITHHELD};
+
+% ---------------------------------------------------------------------------
+% Group 9 - scheduled release  (S11.7)
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-16.48) {9 scheduled release};
+\sreq{wk}{pg}{-16.48}{flip $\rightarrow$ released (1 txn)}
+\draw[msg] (13.30,-17.14) -- (14.20,-17.14) -- (14.20,-17.44) -- (13.30,-17.44);
+\node[lbl, anchor=east] at (13.22,-17.29) {queue email};
+
+% ---------------------------------------------------------------------------
+% Group 10 - candidate reads the released result
+% ---------------------------------------------------------------------------
+\node[grp] at (0.10,-17.80) {10 view result};
+\sreq{br}{api}{-17.80}{GET /result}
+\sreq{api}{pg}{-18.46}{read (released)}
+\sres{api}{br}{-19.12}{200 result + merit}
+
+% ===========================================================================
+% Secrecy note
+% ===========================================================================
+\node[note, text width=11.8cm] at (8.00,-20.75)
+  {\textbf{Secrecy guarantee.} No candidate response carries \texttt{is\_correct}
+   or an explanation, and no candidate endpoint returns a \texttt{withheld}
+   result: before the release instant the result route answers
+   \texttt{403 RESULT\_WITHHELD}. Both properties are asserted by the integration
+   suite \texttt{server/api/test/session.test.ts}.};
+
+% ===========================================================================
+% Legend
+% ===========================================================================
+\begin{scope}[shift={(0.60,-23.05)}]
+  \draw[msg] (0,0) -- (1.10,0);
+  \node[anchor=west, font=\footnotesize] at (1.22,0) {request / write};
+  \draw[ret] (4.35,0) -- (5.45,0);
+  \node[anchor=west, font=\footnotesize] at (5.57,0) {response};
+  \node[life, minimum width=0.9cm, minimum height=0.5cm, inner sep=0pt] at (8.30,0) {};
+  \node[anchor=west, font=\footnotesize] at (8.85,0) {lifeline};
+  \draw[msg] (11.20,0) -- (11.90,0) -- (11.90,-0.30) -- (11.20,-0.30);
+  \node[anchor=west, font=\footnotesize] at (12.02,-0.30) {internal job};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

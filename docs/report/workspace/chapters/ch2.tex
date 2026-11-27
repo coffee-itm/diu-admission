@@ -1,0 +1,216 @@
+% ============================================================================
+%  CHAPTER 2 — BACKGROUND
+% ============================================================================
+\chapter{Background}
+
+\noindent This chapter provides the background of the project. It introduces the problem domain of university-wide
+aptitude admission testing, compares the approach taken here with the existing options a university has, states the
+scope of the project, and lists the challenges encountered during development and how each was addressed.
+
+\section{Introduction to the Problem Domain}
+
+\subsection{The shape of the examination}
+
+DIU Admission runs \emph{one} centralized aptitude examination for applicants to all thirteen undergraduate programs
+of the university. The default paper has five sections — Mathematical Reasoning, Logical and Analytical Thinking,
+Basic IT Literacy, English Proficiency, and Business and Management Aptitude — each contributing ten questions, for
+fifty questions in fifty-four minutes, with a single attempt allowed and program-specific thresholds available as
+overrides.
+
+The organizational structure behind that paper is the part that makes it possible. The university is organised as
+\emph{faculty} (a group of departments) $\rightarrow$ \emph{department} $\rightarrow$ \emph{program}, and a candidate
+selects a program. Staff are organised as a hierarchy: an Administrator owns the system; a Dean holds either
+university-wide scope (and runs the centralized examination) or faculty scope (and approves questions within that
+faculty); a Department Head holds department scope; and a Faculty Member is a teacher within one department. The
+distinction matters because authorization throughout the system is \emph{scoped}, not merely role-based: a Department
+Head sees the candidates and the questions of their own department, and a faculty-scoped Dean sees their faculty and
+nothing beyond it.
+
+Two entities in this hierarchy are named similarly and are consistently distinguished in the interface. A
+\emph{faculty} is an organizational unit containing departments; a \emph{Faculty Member} is a person with the teaching
+role. Mixing them is a recurring source of confusion in university systems, so the term ``Faculty Member'' is always
+used in full for the role.
+
+\subsection{The examination as a pipeline}
+
+It is useful to describe the system as an eight-stage pipeline, because the pipeline shows where the two distinct
+kinds of guarantee live. Figure~\ref{fig:pipeline} shows the stages.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/pipeline.pdf}
+  \caption{The governance and authority split of the examination pipeline.}
+  \label{fig:pipeline}
+\end{figure}
+
+The first four stages are \emph{governance}. A Faculty Member writes a question; the Department Head of that
+department reviews it; the Dean gives final approval; only then does the question enter the bank. Every transition
+records the actor, the time and the comment. An approved question is immutable: editing one creates a new version
+linked to the old, and the old version remains usable until its replacement is approved, so a live examination is
+never disturbed by an editorial correction.
+
+The last four stages are \emph{authority}. The server assembles each candidate's paper from the approved bank in one
+transaction, delivers it one question at a time, holds the deadline, scores the submission, and releases the results
+at a scheduled instant. In these stages the candidate's browser has no vote. It displays state and reports events;
+it does not compute a score, extend a deadline, or decide whether an integrity event is a violation.
+
+\subsection{The two invariants}
+
+Two invariants define the domain, and every architectural decision in this project traces back to one of them.
+
+\textbf{The answer key never reaches the candidate.} The correct option for a question is a column in the database.
+Secrecy therefore cannot be a behaviour of one careful handler; it has to be a property of the contract. In this
+system the candidate-facing response schemas for a question contain no correct-option field and no explanation field
+at all, so leaking the key would require changing a published contract rather than forgetting a deletion.
+
+\textbf{A withheld result is never readable.} Scoring happens at submission, but the result is stored with the status
+\emph{withheld}. No candidate-facing endpoint returns a withheld result; a request for one receives a 403 with the
+release time and nothing else. This is enforced by the integration suite, which scans every candidate-reachable route
+for both leaked key material and leaked withheld results.
+
+\subsection{Foundations the design rests on}
+
+The platform follows established principles rather than inventing its own. It is a client--server system with a
+stateless representational state transfer interface, in the architectural sense defined by
+\citet{fielding2000}: each request carries everything needed to serve it, so any API replica can answer any
+request. Authentication uses short-lived JSON Web Tokens \citep{jones2015jwt} with rotating refresh tokens. The
+examination channel uses the WebSocket protocol \citep{fette2011websocket} for bidirectional state messages, with
+a REST fallback for clients or networks where the socket cannot be established. The implementation is layered —
+presentation, business services and data access — following \citet{fowler2002}, and the work was carried out under
+an iterative life cycle in the sense of \citet{sommerville2016} and \citet{pressman2020}. Process and behaviour
+are modelled with BPMN \citep{omg2014bpmn} and UML \citep{omg2017uml}.
+
+\section{Comparative Studies}
+
+A university that wants to run an admission aptitude test has four realistic options. It can continue with paper or
+optical-mark-recognition sheets per department. It can use a general-purpose form or survey tool. It can assemble
+separate commercial test-delivery and lockdown-browser products. Or it can adopt a single platform designed for the
+whole institution. Table~\ref{tab:comparison} compares them on the properties that this project's problem statement
+identifies as necessary.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparison of existing approaches with DIU Admission}
+\label{tab:comparison}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}L{4.19cm}L{2.3cm}L{2.3cm}L{2.3cm}L{2.4cm}@{}}
+\toprule
+\textbf{Property} & \textbf{Paper / OMR per department} & \textbf{General-purpose form} & \textbf{Separate delivery + lockdown products} & \textbf{DIU Admission} \\
+\midrule
+Comparable score across all programs & No & No & Partial & Yes \\
+Governed question bank with review & No & No & Partial & Yes (three-stage) \\
+Immutable, versioned approved items & No & No & Rare & Yes \\
+Server-held timing and deadline & No & No & Yes & Yes \\
+Answer key absent from client response & n/a & n/a & Varies & Yes (by contract) \\
+Integrity detection recorded & No & No & Yes & Yes (19 vectors) \\
+Server-decided penalty from evidence & No & No & Partial & Yes (hash-chained) \\
+Operating-system lockdown available & n/a & No & Yes (separate product) & Yes (LAB profile) \\
+Scheduled simultaneous release & Manual & No & Yes & Yes \\
+Role-scoped analytics and merit lists & Manual & No & Partial & Yes \\
+Single attempt enforced in the data model & n/a & No & Varies & Yes (unique constraint) \\
+Integration effort for the university & --- & Low & High (several vendors) & One system \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+The comparison shows why the project is not a re-implementation of any one of these options. A lockdown browser
+solves the client-side problem and nothing else: it does not know what a question bank is, it does not score, and it
+does not release results. A commercial test-delivery system solves delivery and release but typically leaves question
+governance to an institution's own process, and its integrity features are a module rather than the spine of the
+design. A general-purpose form solves none of the properties that matter here, because it is designed for collecting
+answers, not for defending them. The contributing combination in this project is the composition: one governed bank,
+one server-authoritative engine, and one integrity-and-release pipeline, designed together for a whole university's
+admission test rather than assembled afterwards.
+
+\section{Scope of the Project}
+
+\subsection{In scope}
+
+\begin{itemize}
+  \item \textbf{Identity and accounts.} Candidate sign-up with email one-time-password verification, login with
+        lockout and token rotation, password reset, staff invitation by email, and mandatory TOTP two-factor
+        authentication for the Administrator, Dean and Department Head roles.
+  \item \textbf{Question bank.} Question authoring with four options, a correct option, difficulty, explanation and
+        tags; the three-stage approval workflow with comments; immutable approved versions; bulk import with a dry-run
+        report; duplicate detection by vector similarity; review queues; and item statistics.
+  \item \textbf{Exam management.} Exam definition with sections, per-section counts and difficulty mix, thresholds
+        with per-program overrides, the security profile, the violation policy, the reconnect limit, the result release
+        time, slots, a pre-flight check, and a structural lock once a candidate has started.
+  \item \textbf{Candidate examination.} Dashboard, pre-check, integrity declaration, the examination interface, a
+        server-synced timer, autosave over WebSocket with a REST fallback and an offline queue, reconnect, warning and
+        termination states, and submission.
+  \item \textbf{Integrity.} Three security profiles' worth of behaviour across two profiles, nineteen detection
+        vectors, server-side recount and risk scoring, policy enforcement, disconnect tracking, optional webcam
+        proctoring on the device, and the integrity review workflow.
+  \item \textbf{Results and release.} Server-side scoring, withheld results, merit lists per program, result preview
+        for staff, schedule and reschedule, the release transaction, and rate-limited email fan-out.
+  \item \textbf{Operations.} The live console, role-scoped analytics on materialized views, server-side AI assistance,
+        audit logging with hourly anchoring, backups, and monitoring.
+\end{itemize}
+
+\subsection{Out of scope}
+
+\begin{itemize}
+  \item Short-message-service notification. The notification model has a channel field and the delivery path is behind
+        a provider interface, but only email is implemented.
+  \item Any payment or fee collection for applications.
+  \item Integration with the university's student records system; applicant data is entered in this system.
+  \item Identity-document or biometric verification of the candidate.
+  \item The admission decision itself. The platform scores an aptitude test and reports an eligibility category; the
+        university decides admission.
+  \item A native mobile application. Both clients are web applications, which is what makes the 360-pixel requirement
+        meaningful.
+\end{itemize}
+
+\section{Challenges}
+
+The principal challenges, and how each was addressed, are listed below.
+
+\textbf{Serving thirteen disparate programs from one paper.} A single aptitude paper must be meaningful for a
+candidate for Architecture and for a candidate for Accounting. The resolution was to define the paper in five generic
+aptitude sections rather than in subject knowledge, and to make the \emph{thresholds} program-specific: the same paper
+is scored against a general threshold and, where a program requires it, an override.
+
+\textbf{Simultaneous start.} Many candidates begin at the same minute, and the start path is the heaviest transaction
+in the system: it verifies eligibility, assembles a paper, writes a snapshot, and warms the hot state. Under a
+purpose-built load test with all candidates starting in the same second, the first implementation took row locks on
+question-exposure counters and produced both a 39.5-second p95 and forty failed requests out of twelve thousand. Moving
+the counters into the fast store and caching them removed both symptoms; raising the database pool took the start p95
+to 4.2 seconds. The measurements are reported in Chapter 5.
+
+\textbf{Exactly one attempt.} ``Resume'' and ``a second attempt'' are easy to confuse in application logic, and a bug
+in either direction is a fairness failure. The resolution was to enforce the rule in the data model: a registration is
+unique per exam and candidate, a session is unique per registration, and a result is unique per session. A resume
+path then returns the existing session rather than creating another, because creating another is impossible.
+
+\textbf{Disconnection.} Candidate networks drop. The platform must neither lose answers nor hand out a free extension.
+The resolution separates two things: the answer queue survives locally and is replayed by sequence number on
+reconnect, so nothing is lost; and the server records every gap with both its own and the client's reported duration,
+and applies the administrator's reconnect limit. The clock never pauses.
+
+\textbf{Answer-key secrecy as a contract.} The obvious implementation — fetch a question object, then remove the
+secret fields before sending — fails the first time someone adds a code path. The resolution was to make the
+candidate-facing schema physically lack the fields, so that the secrecy is visible in the type system and testable by
+scanning every candidate route's response.
+
+\textbf{Result timing.} An instant result is both a leak (early candidates can tell late candidates) and an
+unfairness (a candidate who finishes early has no better information than the institution). The resolution stores the
+score immediately with status \emph{withheld} and releases all results in one transaction at a scheduled instant,
+queueing one email per candidate.
+
+\textbf{Honesty about proctoring.} The most difficult challenge was not technical. It was resisting the temptation to
+describe detection as prevention. The resolution is architectural: two security profiles exist for exactly this
+reason. In the laboratory profile, an operating-system-level lockdown client provides genuine blocking. In the remote
+profile, the system detects and records, the server penalizes, and the report states the limit plainly.
+
+\textbf{Deployment reality.} The production topology is not a single machine: the two clients are served by a
+platform, the database is managed and reached through a connection pooler, and TLS terminates at an edge that is
+outside the host, so the host itself holds no certificate. Three defects were found only by verifying the deployed
+system rather than the development one, including a rate-limiting failure in which the edge discarded the real client
+address and collapsed every per-address limit into a single bucket.
+
+\textbf{Scope of evidence.} Finally, the project had to be honest about what it has and has not measured. A single
+development machine can demonstrate a five-hundred-candidate simultaneous start; it cannot demonstrate two thousand
+concurrent candidates or a deadline submission storm, and the report says so rather than extrapolating.

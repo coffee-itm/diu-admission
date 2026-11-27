@@ -1,0 +1,98 @@
+\contentsline {chapter}{List of Figures}{ix}{Doc-Start}%
+\contentsline {chapter}{List of Tables}{xi}{Doc-Start}%
+\contentsline {chapter}{\numberline {1}Introduction}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Background}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Motivation}{2}{section.1.2}%
+\contentsline {section}{\numberline {1.3}Objectives}{3}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Expected Outcomes}{3}{section.1.4}%
+\contentsline {section}{\numberline {1.5}Report Layout}{4}{section.1.5}%
+\contentsline {chapter}{\numberline {2}Background}{5}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Introduction to the Problem Domain}{5}{section.2.1}%
+\contentsline {subsection}{\numberline {2.1.1}The shape of the examination}{5}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {2.1.2}The examination as a pipeline}{5}{subsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.1.3}The two invariants}{6}{subsection.2.1.3}%
+\contentsline {subsection}{\numberline {2.1.4}Foundations the design rests on}{6}{subsection.2.1.4}%
+\contentsline {section}{\numberline {2.2}Comparative Studies}{7}{section.2.2}%
+\contentsline {section}{\numberline {2.3}Scope of the Project}{8}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}In scope}{8}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}Out of scope}{9}{subsection.2.3.2}%
+\contentsline {section}{\numberline {2.4}Challenges}{9}{section.2.4}%
+\contentsline {chapter}{\numberline {3}Requirement Specification}{11}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Business Process Modeling}{11}{section.3.1}%
+\contentsline {section}{\numberline {3.2}Requirement Collection and Analysis}{11}{section.3.2}%
+\contentsline {section}{\numberline {3.3}Use Case Modeling and Description}{18}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}Use case: sit the examination}{18}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}Use case: approve a question}{20}{subsection.3.3.2}%
+\contentsline {section}{\numberline {3.4}Activity Diagram}{21}{section.3.4}%
+\contentsline {section}{\numberline {3.5}Sequence Diagram}{21}{section.3.5}%
+\contentsline {section}{\numberline {3.6}Gantt Chart}{24}{section.3.6}%
+\contentsline {section}{\numberline {3.7}SWOT Analysis}{24}{section.3.7}%
+\contentsline {section}{\numberline {3.8}Design Requirements}{24}{section.3.8}%
+\contentsline {section}{\numberline {3.9}Financial Plan}{26}{section.3.9}%
+\contentsline {subsection}{\numberline {3.9.1}Basis of the estimate}{26}{subsection.3.9.1}%
+\contentsline {subsection}{\numberline {3.9.2}Project Budget Breakdown}{28}{subsection.3.9.2}%
+\contentsline {subsection}{\numberline {3.9.3}Cost-Benefit Analysis}{30}{subsection.3.9.3}%
+\contentsline {subsection}{\numberline {3.9.4}Funding Sources}{31}{subsection.3.9.4}%
+\contentsline {chapter}{\numberline {4}Design Specification}{32}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Front-End Design}{32}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Two applications, deliberately separated}{32}{subsection.4.1.1}%
+\contentsline {subsection}{\numberline {4.1.2}A token-driven design system}{32}{subsection.4.1.2}%
+\contentsline {subsection}{\numberline {4.1.3}Candidate application design}{33}{subsection.4.1.3}%
+\contentsline {subsection}{\numberline {4.1.4}Staff console design}{33}{subsection.4.1.4}%
+\contentsline {section}{\numberline {4.2}Back-End Design}{34}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Principles}{34}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}Module decomposition}{34}{subsection.4.2.2}%
+\contentsline {subsection}{\numberline {4.2.3}System architecture}{35}{subsection.4.2.3}%
+\contentsline {subsection}{\numberline {4.2.4}Database design}{36}{subsection.4.2.4}%
+\contentsline {section}{\numberline {4.3}Interaction Design and UX}{38}{section.4.3}%
+\contentsline {subsection}{\numberline {4.3.1}Plain language instead of status names}{38}{subsection.4.3.1}%
+\contentsline {subsection}{\numberline {4.3.2}Feedback and error prevention}{38}{subsection.4.3.2}%
+\contentsline {subsection}{\numberline {4.3.3}Reconnect, warning and termination as designed states}{38}{subsection.4.3.3}%
+\contentsline {subsection}{\numberline {4.3.4}Accessibility}{39}{subsection.4.3.4}%
+\contentsline {subsection}{\numberline {4.3.5}The console's own ergonomics}{39}{subsection.4.3.5}%
+\contentsline {section}{\numberline {4.4}Implementation Requirements}{39}{section.4.4}%
+\contentsline {chapter}{\numberline {5}Implementation and Testing}{43}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Implementation of Database}{43}{section.5.1}%
+\contentsline {subsection}{\numberline {5.1.1}Schema as code, applied by migration}{43}{subsection.5.1.1}%
+\contentsline {subsection}{\numberline {5.1.2}Constraints that carry the design}{44}{subsection.5.1.2}%
+\contentsline {subsection}{\numberline {5.1.3}Hardening}{45}{subsection.5.1.3}%
+\contentsline {section}{\numberline {5.2}Implementation of Front-End Design}{45}{section.5.2}%
+\contentsline {subsection}{\numberline {5.2.1}The candidate application}{45}{subsection.5.2.1}%
+\contentsline {subsection}{\numberline {5.2.2}The examination session}{47}{subsection.5.2.2}%
+\contentsline {subsection}{\numberline {5.2.3}The staff console}{49}{subsection.5.2.3}%
+\contentsline {subsection}{\numberline {5.2.4}Examination setup}{54}{subsection.5.2.4}%
+\contentsline {subsection}{\numberline {5.2.5}The question workflow in the console}{56}{subsection.5.2.5}%
+\contentsline {subsection}{\numberline {5.2.6}Integrity, results and administration}{56}{subsection.5.2.6}%
+\contentsline {subsection}{\numberline {5.2.7}Style presets and colour modes}{61}{subsection.5.2.7}%
+\contentsline {section}{\numberline {5.3}Implementation of Interactions}{61}{section.5.3}%
+\contentsline {subsection}{\numberline {5.3.1}The client contract}{61}{subsection.5.3.1}%
+\contentsline {subsection}{\numberline {5.3.2}The autosave path}{61}{subsection.5.3.2}%
+\contentsline {subsection}{\numberline {5.3.3}The socket and its fallback}{64}{subsection.5.3.3}%
+\contentsline {subsection}{\numberline {5.3.4}How integrity events are reported}{64}{subsection.5.3.4}%
+\contentsline {subsection}{\numberline {5.3.5}Server-side AI}{64}{subsection.5.3.5}%
+\contentsline {section}{\numberline {5.4}Testing Implementation}{64}{section.5.4}%
+\contentsline {subsection}{\numberline {5.4.1}Unit tests}{65}{subsection.5.4.1}%
+\contentsline {subsection}{\numberline {5.4.2}Integration tests}{65}{subsection.5.4.2}%
+\contentsline {subsection}{\numberline {5.4.3}End-to-end tests}{66}{subsection.5.4.3}%
+\contentsline {subsection}{\numberline {5.4.4}Load tests}{66}{subsection.5.4.4}%
+\contentsline {section}{\numberline {5.5}Test Results and Reports}{66}{section.5.5}%
+\contentsline {subsection}{\numberline {5.5.1}Unit tests}{66}{subsection.5.5.1}%
+\contentsline {subsection}{\numberline {5.5.2}Integration tests}{66}{subsection.5.5.2}%
+\contentsline {subsection}{\numberline {5.5.3}End-to-end tests}{68}{subsection.5.5.3}%
+\contentsline {subsection}{\numberline {5.5.4}Load tests}{68}{subsection.5.5.4}%
+\contentsline {subsection}{\numberline {5.5.5}Scale benchmarks}{70}{subsection.5.5.5}%
+\contentsline {subsection}{\numberline {5.5.6}Targets measured and targets not measured}{70}{subsection.5.5.6}%
+\contentsline {subsection}{\numberline {5.5.7}Representative test cases}{72}{subsection.5.5.7}%
+\contentsline {subsection}{\numberline {5.5.8}Deployment verification}{75}{subsection.5.5.8}%
+\contentsline {subsection}{\numberline {5.5.9}Defects found by testing}{76}{subsection.5.5.9}%
+\contentsline {subsection}{\numberline {5.5.10}Known gaps}{76}{subsection.5.5.10}%
+\contentsline {chapter}{\numberline {6}Conclusion and Future Scope}{78}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Discussion and Conclusion}{78}{section.6.1}%
+\contentsline {subsection}{\numberline {6.1.1}What the measurements establish}{79}{subsection.6.1.1}%
+\contentsline {subsection}{\numberline {6.1.2}Limitations}{79}{subsection.6.1.2}%
+\contentsline {subsection}{\numberline {6.1.3}What the project taught}{80}{subsection.6.1.3}%
+\contentsline {section}{\numberline {6.2}Scope for Future Developments}{80}{section.6.2}%
+\contentsline {chapter}{References}{82}{section.6.2}%
+\contentsline {chapter}{\numberline {A}Project Reflection}{84}{appendix.A}%
+\contentsline {section}{\numberline {A.1}Individual Reflection}{84}{section.A.1}%
+\contentsline {section}{\numberline {A.2}Team Contribution Summary}{84}{section.A.2}%

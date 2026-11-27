@@ -1,0 +1,89 @@
+{
+  "version": 2,
+  "skills": {
+    "agent-research-aggregator": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/agent-research-aggregator/SKILL.md",
+      "computedHash": "d29c2e0f867192564889b7d72d92509f4712d89e4a68a6dfa318f4c71213442f"
+    },
+    "claim-evidence-audit": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/claim-evidence-audit/SKILL.md",
+      "computedHash": "8362e5d0491a33aa6e3fc136bc26c5b35ca4b07d2e90d7562244e0a23eba221d"
+    },
+    "content-refinement-agent": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/content-refinement-agent/SKILL.md",
+      "computedHash": "138fc26b8ffff92581b09387539e917096c779218bc0be3ac90e6ca83ff8808d"
+    },
+    "grill-me": {
+      "source": "mattpocock/skills",
+      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
+      "sourceType": "github",
+      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9"
+    },
+    "grilling": {
+      "source": "mattpocock/skills",
+      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
+      "sourceType": "github",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "computedHash": "485451958784497cd4c4dbea13cb5bbb579da58fac0d0e45f3bcb310fab68ac7"
+    },
+    "literature-review-agent": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/literature-review-agent/SKILL.md",
+      "computedHash": "73815a3fc29d28eb668d5557a6bd180d526363142605f0e3e6ff7aca60767a92"
+    },
+    "outline-agent": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/outline-agent/SKILL.md",
+      "computedHash": "2be07d7e80e0021dcdae276ff58db49bec96936b6504cdc0c818a47c94ae55fd"
+    },
+    "paper-autoraters": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/paper-autoraters/SKILL.md",
+      "computedHash": "255477e2aaf3470687948701549f101f259d0115cbafc43512182149fa2efa33"
+    },
+    "paper-orchestra": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/paper-orchestra/SKILL.md",
+      "computedHash": "5c7d29f137f157d7e74cbb2032da8daf94d38369537a783cbe2829eb7b4afd0d"
+    },
+    "paper-writing-bench": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/paper-writing-bench/SKILL.md",
+      "computedHash": "eeda18e90d6841467fcf7e0ddd689bbde5501133e119b69f8690c2e9042364bb"
+    },
+    "plotting-agent": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/plotting-agent/SKILL.md",
+      "computedHash": "6a1408f5451c41f53e275668e2ca5fe9e9a01cfff372c7838e7aed8fdbd9677d"
+    },
+    "section-writing-agent": {
+      "source": "Ar9av/PaperOrchestra",
+      "commit": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "sourceType": "github",
+      "skillPath": "skills/section-writing-agent/SKILL.md",
+      "computedHash": "c3074a49b7a0e5079f2084976fab057285ba5da375889840880d53c79da67c0e"
+    }
+  }
+}

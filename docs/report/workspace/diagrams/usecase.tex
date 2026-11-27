@@ -1,0 +1,211 @@
+% ============================================================================
+%  usecase.tex - UML Use Case Diagram
+%  DIU Admission: actors, the system boundary and every use case.
+%
+%  Only the <<include>> / <<extend>> relations the report argues for are drawn:
+%    Sit exam   --include--> Start session
+%    Submit exam --include--> Score on server
+%    Webcam proctoring       --extend--> Sit exam        (optional exam setting)
+%    Safe Exam Browser check --extend--> Start session   (LAB profile only)
+%
+%  Build:  pdflatex usecase.tex
+%          pdftoppm -r 200 -png usecase.pdf usecase   -> usecase-1.png
+%
+%  SIZE: natural ~18.6 x 21.8 cm. Include at 0.82 scale (15.3 cm wide) and every
+%  label is still ~7.9 pt in print. Hyphenation is disabled so no use-case name
+%  breaks across a syllable.
+%
+%  GRID: staff use cases fill two columns. Right-column rows sit exactly half a
+%  pitch below the left column's rows, so an association line leaving a
+%  left-column ellipse runs through the clear gap between two right-column
+%  ellipses. Each actor owns a private vertical corridor immediately outside the
+%  boundary, and the two <<extend>> routes use the empty channel between the
+%  candidate column and the staff column.
+% ============================================================================
+\documentclass[border=6pt,tikz]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{5B6773}
+\definecolor{accent}{HTML}{1A4D8F}
+\definecolor{notefill}{HTML}{F3F5F7}
+
+\tikzset{
+  uc/.style   = {ellipse, draw=ink, line width=0.45pt, fill=white,
+                 minimum width=3.70cm, minimum height=0.86cm, align=center,
+                 text width=2.95cm, font=\normalsize, inner sep=0pt},
+  actorlab/.style = {font=\normalsize, align=center, text=ink},
+  assoc/.style = {draw=ink!55, line width=0.4pt},
+  dep/.style  = {draw=muted, line width=0.55pt, dash pattern=on 2.6pt off 1.9pt,
+                 -{Latex[length=1.5mm,width=1.1mm]}},
+  deplab/.style = {font=\footnotesize, text=muted, fill=white, inner sep=1.2pt},
+  depvert/.style = {font=\footnotesize, text=muted, fill=white, inner sep=1.0pt, rotate=90},
+}
+
+\newcommand{\stick}[3]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \draw[ink, line width=0.7pt] (0,0.66) circle (0.18);
+    \draw[ink, line width=0.7pt] (0,0.48) -- (0,0.06);
+    \draw[ink, line width=0.7pt] (-0.29,0.34) -- (0.29,0.34);
+    \draw[ink, line width=0.7pt] (0,0.06) -- (-0.21,-0.34);
+    \draw[ink, line width=0.7pt] (0,0.06) -- (0.21,-0.34);
+    \node[actorlab, anchor=north] at (0,-0.44) {#3};
+  \end{scope}}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ---------------------------------------------------------------------------
+% System boundary
+% ---------------------------------------------------------------------------
+\draw[ink, line width=0.9pt] (1.30,0.95) rectangle (16.80,-20.30);
+\node[anchor=north, font=\large\bfseries, text=accent] at (9.05,0.86) {DIU Admission};
+
+% ===========================================================================
+% CANDIDATE COLUMN  x = 4.55,  y = -1.70 - 1.45 i
+% ===========================================================================
+\foreach \i/\txt in {%
+  0/{Register \& verify email},%
+  1/{Register for exam},%
+  2/{Sit exam},%
+  3/{Start session},%
+  4/{Webcam proctoring},%
+  5/{Safe Exam Browser check},%
+  6/{Answer with autosave},%
+  7/{Flag question for review},%
+  8/{Submit exam},%
+  9/{Score on server},%
+  10/{View result (after release)},%
+  11/{View merit position}}{%
+  \node[uc] (c\i) at (4.55,{-1.70-1.45*\i}) {\txt};}
+
+% ===========================================================================
+% STAFF LEFT COLUMN  x = 9.00,  y = -1.70 - 1.45 i
+% ===========================================================================
+\foreach \i/\txt in {%
+  0/{Author question},%
+  1/{Use AI to draft or improve question},%
+  2/{View own question statistics},%
+  3/{View item statistics},%
+  4/{Approve question (final)},%
+  5/{Create \& configure exam},%
+  6/{Set thresholds},%
+  7/{Choose security profile},%
+  8/{Set violation policy \& reconnect limit},%
+  9/{Schedule result release},%
+  10/{Preview results \& merit lists},%
+  11/{Review integrity flags}}{%
+  \node[uc] (l\i) at (9.00,{-1.70-1.45*\i}) {\txt};}
+
+% ===========================================================================
+% STAFF RIGHT COLUMN  x = 13.55,  y = -0.975 - 1.45 j  (half-pitch offset)
+% ===========================================================================
+\foreach \j/\txt in {%
+  0/{Review question (dept stage)},%
+  1/{Request changes},%
+  2/{Comment on question},%
+  3/{Manage users \& invitations},%
+  4/{Manage org units},%
+  5/{Configure AI provider \& SMTP},%
+  6/{Operate live console (warn, terminate, extend, allow reconnect)},%
+  7/{Monitor system health},%
+  8/{Read audit log},%
+  9/{Ask the data}}{%
+  \node[uc] (r\j) at (13.55,{-0.975-1.45*\j}) {\txt};}
+
+% ===========================================================================
+% ACTORS
+% ===========================================================================
+\stick{0.58}{-9.675}{Candidate}
+\stick{18.05}{-3.875}{Faculty Member}
+\stick{18.05}{-7.50}{Department Head}
+\stick{18.05}{-10.40}{Administrator}
+\stick{18.05}{-13.90}{Dean}
+
+% ===========================================================================
+% ASSOCIATIONS
+% ===========================================================================
+% Candidate: straight fan into the left edge of every candidate use case
+\foreach \i in {0,...,11}{\draw[assoc] (0.65,-9.675) -- (c\i.west);}
+
+% Faculty Member - corridor x = 15.55, left-column rows 0..3
+\draw[assoc] (17.85,-3.875) -- (15.55,-3.875);
+\draw[assoc] (15.55,-3.875) -- (15.55,-1.70) -- (l0.east);
+\draw[assoc] (15.55,-3.875) -- (15.55,-3.15) -- (l1.east);
+\draw[assoc] (15.55,-3.875) -- (15.55,-4.60) -- (l2.east);
+\draw[assoc] (15.55,-3.875) -- (15.55,-6.05) -- (l3.east);
+
+% Department Head - corridor x = 15.78, right-column rows 0..2
+\draw[assoc] (17.85,-7.50) -- (15.78,-7.50);
+\draw[assoc] (15.78,-7.50) -- (15.78,-0.975) -- (r0.east);
+\draw[assoc] (15.78,-7.50) -- (15.78,-2.425) -- (r1.east);
+\draw[assoc] (15.78,-7.50) -- (15.78,-3.875) -- (r2.east);
+
+% Administrator - corridor x = 16.05, right-column rows 3..9
+\draw[assoc] (17.85,-10.40) -- (16.05,-10.40);
+\draw[assoc] (16.05,-10.40) -- (16.05,-5.325) -- (r3.east);
+\draw[assoc] (16.05,-10.40) -- (16.05,-6.775) -- (r4.east);
+\draw[assoc] (16.05,-10.40) -- (16.05,-8.225) -- (r5.east);
+\draw[assoc] (16.05,-10.40) -- (16.05,-9.675) -- (r6.east);
+\draw[assoc] (16.05,-10.40) -- (16.05,-11.125) -- (r7.east);
+\draw[assoc] (16.05,-10.40) -- (16.05,-12.575) -- (r8.east);
+\draw[assoc] (16.05,-10.40) -- (16.05,-14.025) -- (r9.east);
+
+% Dean - corridor x = 16.40, left-column rows 4..11
+\draw[assoc] (17.85,-13.90) -- (16.40,-13.90);
+\draw[assoc] (16.40,-13.90) -- (16.40,-7.50) -- (l4.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-8.95) -- (l5.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-10.40) -- (l6.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-11.85) -- (l7.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-13.30) -- (l8.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-14.75) -- (l9.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-16.20) -- (l10.east);
+\draw[assoc] (16.40,-13.90) -- (16.40,-17.65) -- (l11.east);
+
+% ===========================================================================
+% <<include>> : vertical, between adjacent rows
+% ===========================================================================
+\draw[dep] (c2.south) -- (c3.north)
+  node[deplab, pos=0.5, anchor=west, xshift=0.08cm] {<<include>>};
+\draw[dep] (c8.south) -- (c9.north)
+  node[deplab, pos=0.5, anchor=west, xshift=0.08cm] {<<include>>};
+
+% ===========================================================================
+% <<extend>> : two separate channels in the gap between the candidate column
+% (east edge 6.40) and the staff column (west edge 7.15); the two labels sit at
+% different heights so they cannot collide.
+% ===========================================================================
+\draw[dep] (c4.east) -- (6.92,-7.50) -- (6.92,-4.60) -- (c2.east);
+\node[depvert, anchor=west] at (6.92,-5.30) {<<extend>>};
+\draw[dep] (c5.east) -- (6.66,-8.95) -- (6.66,-6.05) -- (c3.east);
+\node[depvert, anchor=west] at (6.66,-8.30) {<<extend>>};
+
+% ===========================================================================
+% Constraint note (required text, inside the boundary)
+% ===========================================================================
+\node[draw=ink, line width=0.7pt, fill=notefill, rounded corners=2pt,
+      text width=11.8cm, align=center, font=\normalsize, inner sep=6pt]
+     at (9.05,-19.35)
+     {\textbf{System constraint.} A withheld result is never returned to a candidate;
+      the answer key is never present in a candidate response.};
+
+% ===========================================================================
+% Legend
+% ===========================================================================
+\begin{scope}[shift={(1.30,-21.45)}]
+  \draw[ink!55, line width=0.4pt] (0,0) -- (0.85,0);
+  \node[anchor=west, font=\footnotesize] at (1.00,0) {association};
+  \draw[dep] (3.90,0) -- (4.75,0);
+  \node[anchor=west, font=\footnotesize] at (4.90,0) {dependency: \texttt{<<include>>} (required) / \texttt{<<extend>>} (optional setting)};
+  \node[anchor=west, font=\footnotesize] at (14.10,0) {boundary = the DIU Admission system};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}
