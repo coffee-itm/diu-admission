@@ -52,6 +52,9 @@ function assertStrong(password: string, inputs: string[]) {
     })
 }
 
+// Auth endpoints fail closed when the shared rate-limit store is unavailable (503 + Retry-After), unlike public reads.
+const authLimit = (max: number, timeWindow: string) => ({ rateLimit: { max, timeWindow, skipOnError: false } })
+
 const routes: FastifyPluginAsyncZod = async (app) => {
   const ctx = app.ctx
 
@@ -60,7 +63,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     '/auth/register',
     {
       schema: { body: registerBody, response: { 202: accepted } },
-      config: { rateLimit: { max: 5, timeWindow: '1 hour' } },
+      config: authLimit(5, '1 hour'),
     },
     async (req, reply) => {
       const b = req.body
@@ -103,7 +106,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
   // F-AUTH-02
   app.post(
     '/auth/verify-email',
-    { schema: { body: verifyEmailBody }, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } },
+    { schema: { body: verifyEmailBody }, config: authLimit(20, '10 minutes') },
     async (req) => {
       const [u] = await ctx.db.select().from(users).where(eq(users.email, req.body.email))
       if (u?.emailVerifiedAt) return ok({ verified: true })
@@ -118,7 +121,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     '/auth/resend-otp',
     {
       schema: { body: resendOtpBody, response: { 202: accepted } },
-      config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+      config: authLimit(5, '10 minutes'),
     },
     async (req, reply) => {
       const [u] = await ctx.db.select().from(users).where(eq(users.email, req.body.email))
@@ -135,7 +138,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     '/auth/login',
     {
       schema: { body: loginBody, response: { 200: envelope(loginResponse) } },
-      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      config: authLimit(10, '1 minute'),
     },
     async (req, reply) => {
       const client = clientApp(req)
@@ -175,20 +178,16 @@ const routes: FastifyPluginAsyncZod = async (app) => {
   )
 
   // F-AUTH-06 — TOTP enrolment during login (mandatory roles) …
-  app.post(
-    '/auth/2fa/setup',
-    { schema: { body: mfaSetupBody }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
-    async (req) => {
-      const claims = await ctx.jwt.verify<{ sub: string; typ: 'mfa'; setup: boolean; client: string }>(
-        req.body.mfaToken,
-        'mfa',
-      )
-      if (!claims?.setup) throw new AppError('UNAUTHENTICATED', 'Sign in again')
-      const [u] = await ctx.db.select().from(users).where(eq(users.id, claims.sub))
-      if (!u || u.totpEnabled) throw new AppError('UNAUTHENTICATED', 'Sign in again')
-      return ok(await startTotp(u.id, u.email))
-    },
-  )
+  app.post('/auth/2fa/setup', { schema: { body: mfaSetupBody }, config: authLimit(10, '1 minute') }, async (req) => {
+    const claims = await ctx.jwt.verify<{ sub: string; typ: 'mfa'; setup: boolean; client: string }>(
+      req.body.mfaToken,
+      'mfa',
+    )
+    if (!claims?.setup) throw new AppError('UNAUTHENTICATED', 'Sign in again')
+    const [u] = await ctx.db.select().from(users).where(eq(users.id, claims.sub))
+    if (!u || u.totpEnabled) throw new AppError('UNAUTHENTICATED', 'Sign in again')
+    return ok(await startTotp(u.id, u.email))
+  })
 
   async function startTotp(userId: string, email: string) {
     const secret = authenticator.generateSecret()
@@ -208,7 +207,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
   // … and the second factor itself (code or recovery code).
   app.post(
     '/auth/2fa/verify',
-    { schema: { body: mfaVerifyBody }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { schema: { body: mfaVerifyBody }, config: authLimit(10, '1 minute') },
     async (req, reply) => {
       const claims = await ctx.jwt.verify<{ sub: string; typ: 'mfa'; setup: boolean; client: string }>(
         req.body.mfaToken,
@@ -264,7 +263,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
   )
 
   // F-AUTH-04
-  app.post('/auth/refresh', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) =>
+  app.post('/auth/refresh', { config: authLimit(60, '1 minute') }, async (req, reply) =>
     ok(await rotateRefresh(ctx, req, reply)),
   )
 
@@ -325,7 +324,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     '/auth/forgot',
     {
       schema: { body: forgotBody, response: { 202: accepted } },
-      config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+      config: authLimit(5, '10 minutes'),
     },
     async (req, reply) => {
       await requireTurnstile(ctx, req.body.turnstileToken, req.ip)
@@ -335,27 +334,23 @@ const routes: FastifyPluginAsyncZod = async (app) => {
     },
   )
 
-  app.post(
-    '/auth/reset',
-    { schema: { body: resetBody }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } },
-    async (req) => {
-      const [u] = await ctx.db.select().from(users).where(eq(users.email, req.body.email))
-      if (!u || !(await consumeOtp(ctx, u.id, 'reset_password', req.body.code)))
-        throw new AppError('VALIDATION_FAILED', 'Invalid or expired code', { field: 'code' })
-      assertStrong(req.body.password, [u.email, u.name])
-      await ctx.db
-        .update(users)
-        .set({
-          passwordHash: await hashPassword(req.body.password),
-          failedLogins: 0,
-          lockedUntil: null,
-          emailVerifiedAt: u.emailVerifiedAt ?? new Date(),
-        })
-        .where(eq(users.id, u.id))
-      await revokeAllForUser(ctx, u.id)
-      return ok({ ok: true })
-    },
-  )
+  app.post('/auth/reset', { schema: { body: resetBody }, config: authLimit(10, '10 minutes') }, async (req) => {
+    const [u] = await ctx.db.select().from(users).where(eq(users.email, req.body.email))
+    if (!u || !(await consumeOtp(ctx, u.id, 'reset_password', req.body.code)))
+      throw new AppError('VALIDATION_FAILED', 'Invalid or expired code', { field: 'code' })
+    assertStrong(req.body.password, [u.email, u.name])
+    await ctx.db
+      .update(users)
+      .set({
+        passwordHash: await hashPassword(req.body.password),
+        failedLogins: 0,
+        lockedUntil: null,
+        emailVerifiedAt: u.emailVerifiedAt ?? new Date(),
+      })
+      .where(eq(users.id, u.id))
+    await revokeAllForUser(ctx, u.id)
+    return ok({ ok: true })
+  })
 
   app.get('/me', { onRequest: app.authenticate, schema: { response: { 200: envelope(meResponse) } } }, async (req) =>
     ok(await buildMe(ctx, req.actor!.id)),

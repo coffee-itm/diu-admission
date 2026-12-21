@@ -24,7 +24,7 @@ END $$;
 GRANT EXECUTE ON FUNCTION app.refresh_analytics() TO app_rw;
 
 -- Append-only for the app role (the trigger blocks everyone else too).
-REVOKE UPDATE, DELETE ON app.session_events, app.audit_logs FROM app_rw;
+REVOKE UPDATE, DELETE ON app.session_events, app.audit_logs, app.session_edit_receipts FROM app_rw;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO app_rw;
 
 -- §9 layer 2 publication `diu_pub` is created by sql/supabase-hardening.sql (superuser-only statement); this

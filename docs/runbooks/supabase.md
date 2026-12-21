@@ -3,17 +3,32 @@
 1. Create the project (Postgres 17). Free tier is for dev/staging only; **Pro for live exams** (§8.6).
 2. Settings → API → **Exposed schemas: remove all** (or disable the Data API). The app schema is `app`, never `public`.
 3. Database → Extensions: enable `citext` and `vector` (they live in `extensions`).
-4. Run the hardening script once as `postgres` on the **direct** (or Supavisor session) connection:
+4. For a **new project only**, use a protected operator shell as `postgres` on the **direct** or Supavisor session connection.
+   Supply libpq `PGHOST`, `PGPORT=5432`, `PGDATABASE=postgres`, `PGUSER`, `PGPASSFILE` (0600),
+   `PGSSLMODE=verify-full` and `PGSSLROOTCERT`. Inject strong random `DIU_APP_OWNER_PASSWORD`,
+   `DIU_APP_RW_PASSWORD`, `DIU_AI_READER_PASSWORD` and `DIU_REPLICATOR_PASSWORD` from a secret manager.
+   This bootstrap sets passwords; never rerun it on a live primary to check settings.
    ```bash
-   psql "$DIRECT_URL" -v app_owner_pw=... -v app_rw_pw=... -v ai_reader_pw=... -v replicator_pw=... \
-        -f server/db/sql/supabase-hardening.sql
+   psql -X -v ON_ERROR_STOP=1 -f server/db/sql/supabase-hardening.sql
    ```
-5. Migrations run as `app_owner`: `DATABASE_DIRECT_URL=postgres://app_owner.<ref>:...@<pooler-host>:5432/postgres pnpm db:migrate`.
+5. Close the bootstrap shell. Migrate as `app_owner` using the [verified release procedure](deploy.md).
 6. Apply grants + RLS deny-all (idempotent, re-run after every migration that adds tables):
    `DATABASE_DIRECT_URL=... pnpm --filter @diu/db harden`.
    The logical-replication publication `diu_pub` is **not** created here — it needs superuser, so step 4 makes it.
 7. The API/worker use `app_rw` through **Supavisor transaction mode** (`<pooler-host>:6543`, `prepare: false` is already set).
 8. Pro only: Settings → Network restrictions → allow only the app host IP.
+
+## Read-only runtime check
+
+After migrations and grants, use a fresh shell with the runtime pooler host, `PGPORT=6543`,
+`PGUSER=app_rw.<project-ref>`, `PGDATABASE=postgres`, matching protected `PGPASSFILE`, `PGSSLMODE=verify-full`
+and `PGSSLROOTCERT`. Run `psql -X -f deploy/native/supabase-preflight.sql` on the VPS. It checks role privileges,
+extensions, RLS, schema access and append-only grants in a read-only transaction. Existing installations may
+still grant database CREATE to `app_rw`; have the database owner review and revoke it before activation.
+Set `NODE_EXTRA_CA_CERTS` in the process environment **before** launching Node (systemd `EnvironmentFile=`
+does this). Loading it through Node's `--env-file` alone failed certificate verification in the runtime rehearsal.
+Install the Supabase CA at the configured path on the VPS. Never disable TLS verification.
+Check the Data API, backups, network policy and actual pool limits separately in Supabase.
 
 ## Checklist
 

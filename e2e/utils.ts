@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { assertDisposable } from '../scripts/test-targets'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { authenticator } from 'otplib'
@@ -17,13 +17,11 @@ export function consoleLink(link: string) {
 export const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025'
 export const PASSWORD = 'e2e-Correct-horse-staple-42'
 
-const env = Object.fromEntries(
-  readFileSync(new URL('../.env', import.meta.url), 'utf8')
-    .split('\n')
-    .filter((l) => l.includes('=') && !l.startsWith('#'))
-    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '')]),
-)
-export const sql = postgres(process.env.DATABASE_URL ?? env.DATABASE_URL!, { max: 2, onnotice: () => {} })
+const env = process.env
+for (const url of [CANDIDATE, CONSOLE, MAILPIT, env.API_ORIGIN ?? CONSOLE])
+  if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+(?:\/console)?$/.test(url))
+    throw new Error('E2E requires local disposable services')
+export const sql = postgres(assertDisposable(env, 'e2e'), { max: 2, onnotice: () => {} })
 
 export const uniq = (p: string) => `${p}.${Date.now().toString(36)}${randomBytes(2).toString('hex')}@e2e.test`
 
@@ -52,48 +50,46 @@ export async function mailLink(to: string): Promise<string> {
   throw new Error(`no invite mailed to ${to}`)
 }
 
-/**
- * Opt-in (E2E_RESET_RATE_LIMITS=1) for runs against the production-mode Docker stack, where RATE_LIMIT_MULTIPLIER is
- * ignored and every test request comes from 127.0.0.1: clears only the `diu:rl:*` counters in the local Valkey
- * container before rate-limited steps (register 5/h, login 10/min…). The limits themselves stay untouched.
- */
+/** Opt-in reset of only the rate counters in the guarded E2E Valkey database. */
 export function resetRateLimits() {
   if (process.env.E2E_RESET_RATE_LIMITS !== '1') return
-  const pw = decodeURIComponent(new URL(env.VALKEY_URL ?? 'redis://:valkey-dev-password@localhost:6379').password)
+  const url = new URL(env.VALKEY_URL!)
   const lua = "for _,k in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', k) end return 1"
-  execFileSync(
-    'docker',
-    [
-      'exec',
-      process.env.E2E_VALKEY_CONTAINER ?? 'diu_admission-valkey-1',
-      'valkey-cli',
-      '-a',
-      pw,
-      '--no-auth-warning',
-      'EVAL',
-      lua,
-      '0',
-      'diu:rl:*',
-    ],
-    { stdio: 'pipe' },
-  )
+  execFileSync('valkey-cli', ['-h', url.hostname, '-p', url.port, '-n', '14', 'EVAL', lua, '0', 'diu:rl:*'], {
+    stdio: 'pipe',
+    env: { ...env, VALKEYCLI_AUTH: decodeURIComponent(url.password) },
+  })
 }
 
 /** Creates an admin with the real CLI (F-AUTH-09). */
 export function createAdminCli(email: string) {
   execFileSync(
     'pnpm',
-    ['--filter', '@diu/api', 'cli', 'create-admin', '--email', email, '--name', 'E2E Admin', '--password', PASSWORD],
-    { cwd: new URL('..', import.meta.url).pathname, stdio: 'pipe' },
+    [
+      '--filter',
+      '@diu/api',
+      'exec',
+      'tsx',
+      'src/cli/index.ts',
+      'create-admin',
+      '--email',
+      email,
+      '--name',
+      'E2E Admin',
+    ],
+    { cwd: new URL('..', import.meta.url).pathname, stdio: 'pipe', env: { ...env, ADMIN_PASSWORD: PASSWORD } },
   )
 }
 
 const totpSecrets = new Map<string, string>()
 
-/** API session for a staff member (handles TOTP enrolment), through the console proxy. */
+/** API session for staff, using the native API origin or the legacy console proxy. */
 export async function staffApi(email: string): Promise<{ api: APIRequestContext; token: string }> {
   resetRateLimits()
-  const api = await request.newContext({ baseURL: CONSOLE, extraHTTPHeaders: { 'x-client': 'console' } })
+  const api = await request.newContext({
+    baseURL: env.API_ORIGIN ?? CONSOLE,
+    extraHTTPHeaders: { 'x-client': 'console', origin: new URL(CONSOLE).origin },
+  })
   const r = await (await api.post('/v1/auth/login', { data: { email, password: PASSWORD } })).json()
   let secret = totpSecrets.get(email)
   if (r.data.status === 'mfa_setup_required') {

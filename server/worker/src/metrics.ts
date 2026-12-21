@@ -91,6 +91,6 @@ export function startMetrics(port: number, queues: Record<string, Queue>, ctx: C
     await collectOps(ctx).catch(() => undefined)
     res.writeHead(200, { 'content-type': registry.contentType }).end(await registry.metrics())
   })
-  server.listen(port, '0.0.0.0')
+  server.listen(port, process.env.HOST ?? '0.0.0.0')
   return server
 }

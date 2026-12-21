@@ -251,8 +251,19 @@ const routes: FastifyPluginAsyncZod = async (app) => {
         const messages = req.body.messages
         await withSessionLock(ctx, req.params.id, async () => {
           meta = await loadOwnedSession(ctx, req.params.id, req.actor!.id)
+          if (meta.status !== 'active') return
           const msgs = messages.map((m) => openEnvelope(meta, m)).sort((a, b) => a.seq - b.seq)
-          await processMessages(ctx, req.params.id, meta, msgs, req.ip).catch(() => undefined)
+          try {
+            await processMessages(ctx, req.params.id, meta, msgs, req.ip)
+          } catch (e) {
+            // A pending policy decision or an expired session is finalized below. Never hide persistence or
+            // validation failures: finalizing without the pending answers would lose them.
+            if (
+              !(e instanceof PendingDecisionError) &&
+              !(e instanceof AppError && (e.code === 'SESSION_EXPIRED' || e.code === 'SESSION_TERMINATED'))
+            )
+              throw e
+          }
         })
       }
       const r =

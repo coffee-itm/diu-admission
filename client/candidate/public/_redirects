@@ -1,0 +1,9 @@
+/login /app 200
+/signup /app 200
+/verify /app 200
+/forgot /app 200
+/reset /app 200
+/dashboard /app 200
+/exam/* /app 200
+/submitted /app 200
+/result /app 200

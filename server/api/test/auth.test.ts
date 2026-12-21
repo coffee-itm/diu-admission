@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { eq, refreshTokens, users } from '@diu/db'
 import { buildApp } from '../src/app'
 import { createContext } from '../src/core/context'
@@ -21,6 +21,17 @@ beforeAll(async () => (env = await setupApp()))
 afterAll(async () => env.close())
 
 describe('auth (R-010)', () => {
+  it('rejects cross-origin cookie writes and disables caching', async () => {
+    for (const path of ['refresh', 'logout']) {
+      const r = await env.app.inject({
+        method: 'POST',
+        url: `/v1/auth/${path}`,
+        headers: { origin: 'https://preview.pages.dev' },
+      })
+      expect(r.statusCode).toBe(403)
+      expect(r.headers['cache-control']).toContain('no-store')
+    }
+  })
   it('health/ready and the error envelope', async () => {
     const h = http(env.app)
     expect((await h.get('/v1/health')).body.data.status).toBe('ok')
@@ -101,6 +112,37 @@ describe('auth (R-010)', () => {
     expect(locked.body.error.message).toBe('Invalid email or password')
     const [u] = await env.ctx.db.select().from(users).where(eq(users.email, c.email))
     expect(u!.lockedUntil!.getTime()).toBeGreaterThan(Date.now())
+  })
+
+  it('fails closed only for authentication when the limiter store fails', async () => {
+    // @fastify/rate-limit defines this Lua command dynamically on the Redis client.
+    const redis = env.ctx.redis as typeof env.ctx.redis & { rateLimit(): void }
+    const limiter = vi.spyOn(redis, 'rateLimit').mockImplementation(() => {
+      throw new Error('simulated limiter outage')
+    })
+    try {
+      const h = http(env.app)
+      for (const path of [
+        'register',
+        'login',
+        'verify-email',
+        'resend-otp',
+        '2fa/setup',
+        '2fa/verify',
+        'forgot',
+        'reset',
+        'refresh',
+      ]) {
+        const r = await h.post(`/v1/auth/${path}`, {})
+        expect(r.status, path).toBe(503)
+        expect(r.headers['retry-after']).toBe('1')
+        expect(r.body.error.code).toBe('RATE_LIMITED')
+        expect(r.raw).not.toContain('simulated limiter outage')
+      }
+      expect((await h.get('/v1/programs/public')).status).toBe(200)
+    } finally {
+      limiter.mockRestore()
+    }
   })
 
   it('rate-limits login per IP (429)', async () => {

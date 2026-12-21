@@ -21,6 +21,12 @@ describe('staff accounts, 2FA and scope (R-011)', () => {
       code: authenticator.generate(secretByEmail.get(admin.email)!),
     })
     expect(ok.status).toBe(200)
+    expect(ok.cookies.find((c) => c.name === 'rt_console')).toMatchObject({
+      secure: true,
+      httpOnly: true,
+      sameSite: 'Strict',
+    })
+    expect(ok.cookies.find((c) => c.name === 'rt_console')).not.toHaveProperty('domain')
     expect(admin.recoveryCodes).toHaveLength(10)
     const r2 = await h.post('/v1/auth/login', { email: admin.email, password: STRONG })
     const rc = await h.post('/v1/auth/2fa/verify', {

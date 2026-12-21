@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { eq, examSlots, exams, notifications, questions, results, sessionAnswers, sessionEvents, sql } from '@diu/db'
 import { expireOverdue, flushDirty, markOffline } from '../src/core/finalize'
 import { executeRelease } from '../src/core/release'
@@ -113,7 +113,7 @@ describe('session start + answer-key secrecy (R-021)', () => {
 })
 
 describe('signed state messages, seq and autosave (R-022)', () => {
-  it('acks valid messages, rejects bad MACs, ignores replays, validates options', async () => {
+  it('acks exact retries, rejects bad MACs and conflicting replays, validates options', async () => {
     const c = await candidate(env)
     const s = await startSession(env, c, exam.examId, exam.slotId)
     const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
@@ -127,11 +127,12 @@ describe('signed state messages, seq and autosave (R-022)', () => {
       mac: 'AAAA',
     }
     expect((await c.h.patch(`/v1/sessions/${s.sessionId}/state`, { messages: [forged] }, c.token)).status).toBe(403)
-    // Replay of seq 1 with a different option: acked, ignored.
+    // Only the original edit may be acknowledged at this sequence.
     const replay = sig.withSeq({ t: 'answer', qid: q0.qid, opt: q0.options[0].id, timeMs: 1 }, 1)
-    expect(
-      (await c.h.patch(`/v1/sessions/${s.sessionId}/state`, { messages: [replay] }, c.token)).body.data.acks,
-    ).toEqual([1])
+    expect((await c.h.patch(`/v1/sessions/${s.sessionId}/state`, { messages: [m1] }, c.token)).body.data.acks).toEqual([
+      1,
+    ])
+    expect((await c.h.patch(`/v1/sessions/${s.sessionId}/state`, { messages: [replay] }, c.token)).status).toBe(409)
     expect((await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data.selected).toBe(
       q0.options[2].id,
     )
@@ -151,25 +152,104 @@ describe('signed state messages, seq and autosave (R-022)', () => {
     expect(rows.find((r) => r.questionId === q1.qid)?.flagged).toBe(true)
   })
 
-  it('survives a Valkey loss: hot state is rebuilt from Postgres', async () => {
+  it('recovers the acknowledged batch immediately after Valkey loss, before any worker flush', async () => {
     const c = await candidate(env)
     const s = await startSession(env, c, exam.examId, exam.slotId)
     const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
     const sig = signer(s.sessionKey)
-    await c.h.patch(
+    const saved = await c.h.patch(
       `/v1/sessions/${s.sessionId}/state`,
-      { messages: [sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[1].id, timeMs: 5000 })] },
+      {
+        messages: [
+          sig.next({ t: 'answer', qid: q0.qid, opt: q0.options[1].id, timeMs: 5000 }),
+          sig.next({ t: 'flag', qid: q0.qid, on: true }),
+        ],
+      },
       c.token,
     )
-    await flushDirty(env.ctx)
+    expect(saved.body.data.acks).toEqual([1, 2])
     await env.ctx.redis.del(K.meta(s.sessionId), K.answers(s.sessionId), K.paper(s.sessionId), K.counts(s.sessionId))
     const state = await c.h.get('/v1/sessions/current', c.token)
     expect(state.body.data.items[0].optionId).toBe(q0.options[1].id)
+    expect(state.body.data.items[0].flagged).toBe(true)
+    expect(state.body.data.lastSeq).toBe(2)
+    assertNoKey(state.raw)
+  })
+
+  it('does not skip a failed REST edit behind a heartbeat and accepts the same batch on retry', async () => {
+    const c = await candidate(env)
+    const { sessionId, sessionKey } = await startSession(env, c, exam.examId, exam.slotId)
+    const q = (await c.h.get(`/v1/sessions/${sessionId}/questions/0`, c.token)).body.data
+    const sig = signer(sessionKey)
+    const messages = [
+      sig.next({ t: 'answer', qid: q.qid, opt: q.options[0].id, timeMs: 2000 }),
+      sig.next({ t: 'hb', clientTs: Date.now(), focused: true, visible: true, fullscreen: true }),
+    ]
+    const save = () => c.h.patch(`/v1/sessions/${sessionId}/state`, { messages }, c.token)
+    const spy = vi.spyOn(env.ctx.db, 'execute').mockRejectedValueOnce(new Error('save failed'))
+    try {
+      const failed = await save()
+      expect(failed.status).toBeGreaterThanOrEqual(500)
+      expect(failed.body.data?.acks).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
+    expect((await sessionRow(env, sessionId)).lastSeq).toBe(0)
+    expect((await c.h.get('/v1/sessions/current', c.token)).body.data.lastSeq).toBe(0)
+    expect((await save()).body.data.acks).toEqual([1, 2])
+    const [row] = await env.ctx.db.select().from(sessionAnswers).where(eq(sessionAnswers.sessionId, sessionId))
+    expect(row).toMatchObject({ seq: 1, optionId: q.options[0].id })
+  })
+
+  it('repairs a stale cache on retry without letting a dirty flush regress the committed cursor', async () => {
+    const c = await candidate(env)
+    const { sessionId, sessionKey } = await startSession(env, c, exam.examId, exam.slotId)
+    const q = (await c.h.get(`/v1/sessions/${sessionId}/questions/0`, c.token)).body.data
+    const sig = signer(sessionKey)
+    const answer = { t: 'answer', qid: q.qid, opt: q.options[0].id, timeMs: 5000 }
+    const patch = (message: ReturnType<typeof sig.next>) =>
+      c.h.patch(`/v1/sessions/${sessionId}/state`, { messages: [message] }, c.token)
+    expect((await patch(sig.next(answer))).body.data.acks).toEqual([1])
+    // Simulate interruption after PostgreSQL commit but before the hot cache was refreshed.
+    await env.ctx.redis.hset(K.meta(sessionId), 'lastSeq', '0')
+    await env.ctx.redis.del(K.answers(sessionId))
+    await env.ctx.redis.sadd(K.dirty, sessionId)
+    await flushDirty(env.ctx)
+    expect((await sessionRow(env, sessionId)).lastSeq).toBe(1)
+    expect((await patch(sig.withSeq({ ...answer, opt: null }, 1))).status).toBe(409)
+    expect((await patch(sig.withSeq(answer, 1))).body.data.acks).toEqual([1])
+    const state = await c.h.get('/v1/sessions/current', c.token)
+    expect(state.body.data.items[0].optionId).toBe(answer.opt)
     expect(state.body.data.lastSeq).toBe(1)
   })
 })
 
 describe('submit, scoring and withheld results (R-023, R-030)', () => {
+  it('submit persists pending messages before finalizing and retries after a transient write failure', async () => {
+    const c = await candidate(env)
+    const s = await startSession(env, c, exam.examId, exam.slotId)
+    const q0 = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
+    const msg = signer(s.sessionKey).next({ t: 'answer', qid: q0.qid, opt: q0.options[0].id, timeMs: 3000 })
+    const spy = vi.spyOn(env.ctx.db, 'execute').mockRejectedValueOnce(new Error('save failed'))
+    try {
+      const failed = await c.h.post(`/v1/sessions/${s.sessionId}/submit`, { messages: [msg] }, c.token)
+      expect(failed.status).toBeGreaterThanOrEqual(500)
+    } finally {
+      spy.mockRestore()
+    }
+    expect((await sessionRow(env, s.sessionId)).status).toBe('active')
+    expect(
+      await env.ctx.db.select().from(sessionAnswers).where(eq(sessionAnswers.sessionId, s.sessionId)),
+    ).toHaveLength(0)
+    const retry = await c.h.post(`/v1/sessions/${s.sessionId}/submit`, { messages: [msg] }, c.token)
+    expect(retry.status).toBe(200)
+    expect(retry.body.data).toMatchObject({ submitted: true, status: 'submitted' })
+    const [row] = await env.ctx.db.select().from(sessionAnswers).where(eq(sessionAnswers.sessionId, s.sessionId))
+    expect(row).toMatchObject({ seq: 1, optionId: q0.options[0].id })
+    const [r] = await env.ctx.db.select().from(results).where(eq(results.sessionId, s.sessionId))
+    expect(r!.totalQuestions).toBe(5)
+  })
+
   it('submit is idempotent, result is withheld, candidate gets 403 RESULT_WITHHELD until release', async () => {
     const c = await candidate(env)
     const s = await startSession(env, c, exam.examId, exam.slotId)

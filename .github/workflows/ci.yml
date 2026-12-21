@@ -10,7 +10,11 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env:
+      DIU_NATIVE_STATE: /tmp/opencode/diu-native/state
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,16 +25,67 @@ jobs:
       - run: pnpm exec prettier --check .
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Integration (Testcontainers — Postgres + Valkey)
-        run: pnpm test:integration
+      - name: Provision isolated native dependencies
+        run: |
+          scripts/provision-native.sh
+          echo "DIU_NATIVE_CHECKSUMS=/tmp/opencode/diu-native/installed.sha256" >> "$GITHUB_ENV"
+      - name: Drill encrypted restore on a fresh PostgreSQL cluster
+        run: PATH="/tmp/opencode/diu-native/bin:$PATH" bash infra/backup/drill.sh
+      - name: Build and verify the native stack
         env:
-          TEST_LOG_LEVEL: error # unhandled 500s print their error + stack (D-11); ~3 expected lines per run
+          TEST_LOG_LEVEL: error
+        run: |
+          scripts/run-native.sh preflight
+          export PATH="/tmp/opencode/diu-native/bin:$PATH"
+          pnpm --filter @diu/e2e exec playwright install --with-deps chromium
+          trap 'scripts/run-native.sh stop' EXIT
+          scripts/setup-native.sh
+          scripts/run-native.sh start
+          set -a
+          source "$DIU_NATIVE_STATE/local.env"
+          set +a
+          deploy/native/smoke.sh
+          pnpm test:integration
+          pnpm test:e2e
       - name: OpenAPI is up to date (run `pnpm openapi` and commit docs/api/openapi.json)
         run: pnpm openapi && git diff --exit-code docs/api/openapi.json
       - run: pnpm build
       - run: pnpm audit --prod --audit-level high
 
+  native-release:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - name: Verify native deployment controls
+        run: |
+          bash deploy/native/deploy.test.sh
+          bash deploy/native/pages.test.sh
+          node --test deploy/native/pwa.test.mjs
+          systemd-analyze verify deploy/native/*.service deploy/native/*.timer
+      - name: Verify standalone release without deployment credentials
+        env:
+          RELEASE_ROOT: ${{ runner.temp }}/releases
+          API_ORIGIN: https://api.example.edu
+          S3_PUBLIC_ENDPOINT: https://objects.example.edu
+        run: |
+          deploy/native/release.sh
+          sha=$(git rev-parse HEAD)
+          archive="$RELEASE_ROOT/$sha.tar"
+          digest=$(sha256sum "$archive" | cut -d' ' -f1)
+          export DIU_ROOT=$(mktemp -d /tmp/diu-promotion.XXXXXXXX)
+          export RELEASE_ROOT="$DIU_ROOT/releases" DIU_LOCK_DIR="$DIU_ROOT/lock"
+          mkdir -m 700 "$RELEASE_ROOT"
+          deploy/native/release.sh promote "$sha" "$digest" < "$archive"
+          PAGES_ENVIRONMENT=staging PAGES_BRANCH=main PAGES_CANDIDATE=ci-candidate PAGES_CONSOLE=ci-console \
+            bash deploy/native/publish-pages.sh "$RELEASE_ROOT/$sha"
+
   images:
+    if: vars.DIU_LEGACY_IMAGES == 'true'
     needs: check
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, security-events: write }

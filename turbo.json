@@ -2,7 +2,11 @@
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "env": ["VITE_*", "CONSOLE_BASE", "TURNSTILE_SITE_KEY"]
+    },
     "typecheck": { "dependsOn": [] },
     "test": { "dependsOn": [], "outputs": ["coverage/**"] },
     "dev": { "cache": false, "persistent": true }

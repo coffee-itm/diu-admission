@@ -1,11 +1,15 @@
 -- Supabase hardening (§8.3, task R-005). Run ONCE as the `postgres` user (Supabase SQL editor or psql on the
--- direct connection) BEFORE the first migration. Replace the :'…' placeholders (psql -v) with strong passwords.
+-- direct connection) BEFORE the first migration. Use psql 17 with protected environment variables.
 --
---   psql "$DATABASE_DIRECT_URL" -v app_owner_pw=… -v app_rw_pw=… -v ai_reader_pw=… -v replicator_pw=… \
---        -f server/db/sql/supabase-hardening.sql
+--   psql -X -v ON_ERROR_STOP=1 -f server/db/sql/supabase-hardening.sql
 --
 -- After this script: run migrations as app_owner (DATABASE_DIRECT_URL), then run grants.sql as app_owner.
 
+\getenv app_owner_pw DIU_APP_OWNER_PASSWORD
+\getenv app_rw_pw DIU_APP_RW_PASSWORD
+\getenv ai_reader_pw DIU_AI_READER_PASSWORD
+\getenv replicator_pw DIU_REPLICATOR_PASSWORD
+BEGIN;
 CREATE SCHEMA IF NOT EXISTS app;
 
 DO $$ BEGIN
@@ -27,7 +31,9 @@ GRANT app_owner, app_rw, ai_reader, replicator TO postgres;
 
 -- Migrations run as app_owner and Drizzle issues `CREATE SCHEMA IF NOT EXISTS app` first, so app_owner needs
 -- CREATE on the database itself (the schema already exists here, but Drizzle does not know that).
-GRANT CREATE, CONNECT ON DATABASE postgres TO app_owner, app_rw;
+GRANT CREATE, CONNECT ON DATABASE postgres TO app_owner;
+GRANT CONNECT ON DATABASE postgres TO app_rw;
+REVOKE CREATE ON DATABASE postgres FROM app_rw;
 
 ALTER SCHEMA app OWNER TO app_owner;
 GRANT USAGE ON SCHEMA app TO app_rw, ai_reader, replicator;
@@ -51,3 +57,4 @@ DO $$ BEGIN
     CREATE PUBLICATION diu_pub FOR TABLES IN SCHEMA app;
   END IF;
 END $$;
+COMMIT;

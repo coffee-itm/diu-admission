@@ -1,0 +1,11 @@
+# SHA256  local-name  HTTPS source (Ubuntu Noble amd64)
+22ed034e16d8a7662d94dbb8d9f644f01284c6d87bc6b619903e38ba91125337  age.deb  https://archive.ubuntu.com/ubuntu/pool/universe/a/age/age_1.1.1-1ubuntu0.24.04.3_amd64.deb
+a62f1074eb7aecf10e00fed9c7c967dc6c801fae444a40b8007e246320f5ee15  llvm.deb  https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-19/libllvm19_19.1.1-1ubuntu1~24.04.2_amd64.deb
+d1fce6ced54ff6ced4f8f4ef04d2f5519007a26286731571cfc195406301f31f  libpq5.deb  https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-19/libpq5_19.0-2.pgdg24.04+1_amd64.deb
+b514c145a5bab6a984ffb9c457f590fce79d574a68e7b8672c6511030f803428  postgresql-17.deb  https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-17/postgresql-17_17.12-1.pgdg24.04+1_amd64.deb
+f34a296d8374df264afcb54cf2b171afe9bfad3b9971ea60a091db86ff6c8ded  postgresql-client-17.deb  https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-17/postgresql-client-17_17.12-1.pgdg24.04+1_amd64.deb
+86644ffb134f24d27d8670d38de3d4c51383f6ee663e2d422c139190eecdb3d7  postgresql-17-pgvector.deb  https://apt.postgresql.org/pub/repos/apt/pool/main/p/pgvector/postgresql-17-pgvector_1.0.0-1.pgdg24.04+1_amd64.deb
+84d26fc1f7bc03e02f2e016b3b1b20c032e05dfe461fca82de4e3a6ebe72ddbd  k6-v1.tgz  https://github.com/grafana/k6/releases/download/v1.3.0/k6-v1.3.0-linux-amd64.tar.gz
+629d29442499976ebe271570bac07106c2a0667ba37d2358efbbaff25fd583a1  mailpit.tar.gz  https://github.com/axllent/mailpit/releases/download/v1.27.0/mailpit-linux-amd64.tar.gz
+1f075c9dc92fef232f5b3c7465711ddc5e1b062b2b6df4a3bd246a4be5b35b52  versitygw.tar.gz  https://github.com/versity/versitygw/releases/download/v1.11.0/versitygw_v1.11.0_Linux_x86_64.tar.gz
+50e0c6f9c4f376ba388571925e669f6f15e582798c7add2a924116c7c7e18cfc  valkey.tar.gz  https://codeload.github.com/valkey-io/valkey/tar.gz/24276984103ce0a72b004a71d921a53553adbc9d

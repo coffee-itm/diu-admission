@@ -1,5 +1,7 @@
 import Fastify, { type FastifyServerOptions } from 'fastify'
 import cookie from '@fastify/cookie'
+import { isIP } from 'node:net'
+import { AppError, forbidden } from './lib/errors'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -38,6 +40,9 @@ import systemRoutes from './modules/system/routes'
 import aiRoutes from './modules/ai/routes'
 import { startFanout } from './modules/sessions/fanout'
 import { closeRenderPool } from './lib/renderPool'
+
+const limiterUnavailable = (cause: unknown) =>
+  Object.assign(new AppError('RATE_LIMITED', 'Rate limiting unavailable, retry shortly', undefined, 503), { cause })
 
 // OpenAPI tag per module: the first path segment under /v1 (anything not listed keeps its own segment).
 const TAGS: Record<string, string> = {
@@ -106,7 +111,9 @@ export async function buildApp(
   const app = Fastify({
     loggerInstance: opts.logger === false ? undefined : ctx.log,
     logger: opts.logger === false ? false : undefined,
-    trustProxy: ctx.config.TRUST_PROXY,
+    trustProxy: ctx.config.isProd
+      ? (address: string, hop: number) => hop === 0 && address === '127.0.0.1'
+      : ctx.config.TRUST_PROXY,
     genReqId: () => uuidv7(),
     requestIdHeader: 'x-request-id',
     bodyLimit: 6 * 1024 * 1024,
@@ -118,9 +125,26 @@ export async function buildApp(
   app.decorate('ctx', ctx)
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id)
+    reply.header('cache-control', 'private, no-store')
   })
 
   await app.register(errorsPlugin)
+  const origins = allowedOrigins(ctx.config)
+  app.addHook('onRequest', async (req) => {
+    if (ctx.config.isProd) {
+      // cloudflared is the sole ingress. Never use a caller-supplied forwarding chain.
+      delete req.headers['x-forwarded-for']
+      const ip = req.headers['cf-connecting-ip']
+      if (ip !== undefined) {
+        if (req.socket.remoteAddress !== '127.0.0.1' || typeof ip !== 'string' || !isIP(ip)) throw forbidden()
+        req.headers['x-forwarded-for'] = ip
+      }
+    }
+    if (req.method === 'POST' && ['/v1/auth/refresh', '/v1/auth/logout'].includes(req.routeOptions.url ?? '')) {
+      const origin = req.headers.origin
+      if (origin ? !origins.includes(origin) : ctx.config.isProd) throw forbidden()
+    }
+  })
   await app.register(helmet, {
     // JSON API: nothing may render it (§13.1). HTML CSPs are set per origin in Caddy.
     contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
@@ -129,7 +153,7 @@ export async function buildApp(
     hsts: ctx.config.isProd ? { maxAge: 63072000, includeSubDomains: true, preload: true } : false,
   })
   await app.register(cors, {
-    origin: allowedOrigins(ctx.config),
+    origin: origins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: [
@@ -149,11 +173,34 @@ export async function buildApp(
       const rl = (route.config as { rateLimit?: { max?: number } } | undefined)?.rateLimit
       if (rl && typeof rl.max === 'number') rl.max *= mult
     })
+  // @fastify/rate-limit silently allows the request when its store fails and `skipOnError` is true. That is right for
+  // public reads, but auth routes must fail closed. Their configs set `skipOnError: false`; this facade tags store
+  // failures as a retryable 503 so the shared error envelope never leaks a driver message.
+  const limiterRedis: {
+    defineCommand?: (name: string, def: { numberOfKeys: number; lua: string }) => void
+    rateLimit?: (...args: unknown[]) => void
+  } = {
+    defineCommand(name, def) {
+      ;(ctx.redis as unknown as { defineCommand: (name: string, def: unknown) => void }).defineCommand(name, def)
+      if (name !== 'rateLimit') return
+      limiterRedis.rateLimit = (...args) => {
+        const callback = args.pop() as (err: Error | null, result?: [number, number]) => void
+        try {
+          ;(ctx.redis as unknown as { rateLimit: (...args: unknown[]) => void }).rateLimit(
+            ...args,
+            (err: Error | null, result?: [number, number]) => callback(err ? limiterUnavailable(err) : null, result),
+          )
+        } catch (err) {
+          throw limiterUnavailable(err)
+        }
+      }
+    },
+  }
   await app.register(rateLimit, {
     global: true,
     max: 600 * mult,
     timeWindow: '1 minute',
-    redis: ctx.redis,
+    redis: limiterRedis,
     nameSpace: 'diu:rl:',
     skipOnError: true,
     keyGenerator: (req) => req.ip,

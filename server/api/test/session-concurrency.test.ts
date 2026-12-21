@@ -49,8 +49,9 @@ afterAll(async () => {
 })
 
 type Msg = { t: string; [k: string]: unknown }
-// The WS endpoint is limited to 30 connections/min per IP; the late describes use their own forwarded IP (trustProxy: loopback).
+// The WS endpoint is limited to 30 connections/min per IP; give each test its own forwarded IP (trustProxy: loopback).
 let wsIp: string | undefined
+beforeEach(() => void (wsIp = ip()))
 function client(url: string) {
   const ws = new WebSocket(`${url}/v1/ws`, wsIp ? { headers: { 'x-forwarded-for': wsIp } } : undefined)
   const inbox: Msg[] = []
@@ -204,6 +205,40 @@ describe('session event chain + per-session serialization (D-01, D-03, D-04)', (
     expect(Number(await A.ctx.redis.hget(K.meta(s.sessionId), 'lastSeq'))).toBe(2)
     w2.ws.close()
   }, 20_000)
+
+  it('nacks a failed answer write; retry survives immediate cache loss and a conflicting replay', async () => {
+    const { c, s, w, sig } = await live(A)
+    const q = (await c.h.get(`/v1/sessions/${s.sessionId}/questions/0`, c.token)).body.data
+    const answer = { t: 'answer', qid: q.qid, opt: q.options[1].id, timeMs: 3000 }
+    const message = sig.next(answer)
+    const spy = vi.spyOn(A.ctx.db, 'execute').mockRejectedValueOnce(new Error('save failed'))
+    try {
+      w.send(message)
+      expect(await w.closed).toBe(4009)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(w.inbox.some((m) => m.t === 'ack')).toBe(false)
+    expect(w.inbox.find((m) => m.t === 'nack')).toMatchObject({ seq: 1, code: 'INTERNAL' })
+    expect((await sessionRow(B, s.sessionId)).lastSeq).toBe(0)
+    const retry = client(urlA)
+    await retry.open()
+    retry.send({ t: 'hello', sessionId: s.sessionId, token: c.token, deviceId: 'device-aaaaaaaa', lastSeq: 0 })
+    expect((await retry.wait((m) => m.t === 'welcome')).lastSeq).toBe(0)
+    retry.send(message)
+    await retry.wait((m) => m.t === 'ack' && m.seq === 1)
+    await B.ctx.redis.del(K.meta(s.sessionId), K.answers(s.sessionId), K.paper(s.sessionId), K.counts(s.sessionId))
+    const replay = sig.withSeq({ ...answer, opt: q.options[0].id }, 1)
+    const r = await http(B.app, { client: 'candidate' }).patch(
+      `/v1/sessions/${s.sessionId}/state`,
+      { messages: [replay] },
+      c.token,
+    )
+    expect(r.status).toBe(409)
+    expect(r.body.data?.acks).toBeUndefined()
+    expect((await getAnswers(B.ctx, s.sessionId))[q.qid]?.o).toBe(answer.opt)
+    retry.ws.close()
+  })
 
   it('a transient DB error closes the socket with 4009 and replay applies everything', async () => {
     const { c, s, w, sig } = await live(A)
@@ -635,8 +670,6 @@ describe('end-of-life (D-12…D-17)', () => {
 })
 
 describe('pending decisions (D-19…D-21)', () => {
-  beforeEach(() => void (wsIp = ip()))
-  afterAll(() => void (wsIp = undefined))
   const holdLock = (id: string, ms = 8000) => A.ctx.redis.set(K.lock(id), 'external-holder', 'PX', ms)
   const submit = (c: Awaited<ReturnType<typeof candidate>>, id: string) =>
     http(A.app, { client: 'candidate' }).post(`/v1/sessions/${id}/submit`, {}, c.token)

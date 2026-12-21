@@ -470,6 +470,19 @@ export const sessions = app.table(
   ],
 )
 
+// Keep the identity of each edit even after a later edit replaces the same answer.
+export const sessionEditReceipts = app.table(
+  'session_edit_receipts',
+  {
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    digest: text('digest').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.seq] })],
+)
+
 export const sessionAnswers = app.table(
   'session_answers',
   {

@@ -9,15 +9,19 @@ const migrationsFolder =
   process.env.MIGRATIONS_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../migrations')
 
 export async function runMigrations(url: string) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} })
+  const sql = postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} })
   try {
+    // One session through Drizzle's journal read and transaction. Closing it releases the lock.
+    const [lock] = await sql`select pg_try_advisory_lock(1145656641, 1) as acquired`
+    if (!lock?.acquired) throw new Error('Another migration is in progress')
     await migrate(drizzle(sql), { migrationsFolder, migrationsSchema: 'app', migrationsTable: '__migrations' })
   } finally {
     await sql.end()
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Bundled server/CLI entrypoints share import.meta.url; only the source script auto-runs.
+if (process.argv[1]?.endsWith('/migrate.ts') && import.meta.url === `file://${process.argv[1]}`) {
   const targets = [
     process.env.DATABASE_DIRECT_URL ?? process.env.DATABASE_URL,
     process.env.REPLICA_DATABASE_URL,

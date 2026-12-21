@@ -1,7 +1,61 @@
-# Load test (R-060) — 2026-11-18
+# Candidate load tests (R-072)
 
-`pnpm --filter @diu/api cli load-prepare --n 500` creates an open exam with 500 registered candidates and tokens;
-`docker run --rm --network host -v "$PWD/load:/load" -w /load -e BASE=http://localhost:3000 -e VUS=500 grafana/k6:1.3.0 run smoke.js`.
+Use native k6 **1.3.0** against an isolated loopback rehearsal or explicitly authorized staging only.
+Each run writes real sessions and submits the exam. Prepare a **fresh** synthetic exam per mode, with the
+API CLI configured for the same disposable database and signing environment as the target. It needs a seeded
+admin, program and published MATH/LOGIC questions. Keep email delivery isolated. From the repository root:
+
+```sh
+umask 077
+tokens=$(mktemp)
+pnpm --filter @diu/api cli load-prepare --n 1 --out "$tokens"
+k6 run --no-usage-report -e TOKENS="$tokens" -e MODE=ws -e VUS=1 \
+  -e BASE=http://127.0.0.1:3000 -e CANDIDATE_ORIGIN=http://127.0.0.1:5173 load/smoke.js
+rm -f "$tokens"
+```
+
+Use the actual API and allowed candidate origins (no paths or trailing slashes). Repeat with `MODE=rest`
+for signed PATCH batches. Defaults: REST, one VU, loopback API port 3000, `load/tokens.json` relative to the
+repository root. Prefer the absolute private path above. Never enable HTTP debug, archive the token file
+with the script or publish credentials. `load-prepare` issues two-hour tokens; delete them after each run.
+
+For staging, pass `-e BASE=https://api.staging.example.edu -e AUTHORIZED_STAGING_HOST=api.staging.example.edu
+-e CANDIDATE_ORIGIN=https://candidate.staging.example.edu` instead of the loopback origins, substituting
+the approved exact hosts. Remote targets require HTTPS/WSS; redirects are disabled. Increase `--n` and `VUS`
+together, up to 2,000 total candidates. All VUs start together. Production-mode limits include 20 starts and
+30 WS upgrades per IP per minute. Coordinate distinct authorized generator IPs and disjoint token files per
+generator. Keep rate limits intact. Verify overlapping active sessions and WS connections server-side;
+2,000 starts alone do not prove concurrency. Aggregate raw latency samples across generators, not their p95s.
+
+### Reading the results
+
+- Each candidate fetches each question, waits 2–6 s, sends a signed answer and heartbeat, then submits
+  after all acknowledgements. `ws_answer_ack_ms` measures send to the exact answer sequence's ack, excluding
+  heartbeat acks, handshake and signing. WS p95 and REST `http_req_duration{name:state}` p95 must each be
+  **<150 ms** in their respective runs. No fallback or retries mask dropped connections.
+- Candidate HTTP p95 **<300 ms** overall, question and current-session readback; separate burst guards
+  for start (<2 s) and submit (<1 s). Require zero failed requests and all checks passing.
+- `answers_acknowledged` and `answers_reconciled` must both equal `12 × VUS` for `load-prepare`.
+  `sessions_reconciled` must equal `VUS`: after submit, `GET /v1/sessions/current?exam=…` must return
+  the same submitted session and every selected option by question ID. Missing acks, mismatches and incomplete
+  iterations fail the run. This checks candidate-visible state, which may be cached. Separately reconcile
+  durable Postgres answers after recovery drills and exercise the 2,000-submit/30 s deadline storm.
+- Record revision, host profile, run window, peak concurrency, p95s, errors, counts, API/worker CPU and RSS,
+  database pool use, queue lag and Valkey memory. Staging capacity and recovery remain unverified until measured.
+
+## Native loopback rehearsal (R-072) — 2026-12-20
+
+Before migration 0007, k6 1.3.0 with two WS candidates exited 99. All 38 checks passed, with zero failed HTTP
+requests and 24/24 acknowledged answers matching readback. A later PostgreSQL check found both sessions
+submitted with 12 selected options each and cursor 24. This count cannot confirm individual option parity after failover.
+
+Latency failed: p95 WS answer acknowledgement 240.79 ms, HTTP overall 3.63 s, start 5.74 s, question 404.56 ms,
+submit 1.22 s. Current-session readback passed at 41.85 ms. Repeat both modes on the final staging build and
+capture resource peaks, durable answer parity and deadline-storm results before launch.
+
+## Historical REST load test (R-060) — 2026-11-18
+
+The original REST run used an open exam with 500 registered candidates and k6 1.3.0.
 Each virtual candidate: start → 12 × (fetch question, wait 2–6 s, signed answer + heartbeat) → submit.
 **Worst case on purpose: all 500 start in the same second.**
 

@@ -128,10 +128,13 @@ function ExamScreen() {
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const load = (attempt: number): void => {
-      fetch(`/v1/sessions/${session.sessionId}/questions/${s.index}/image${dark ? '?dark=true' : ''}`, {
-        headers: { authorization: `Bearer ${api.accessToken}`, 'x-client': 'candidate' },
-        signal: AbortSignal.timeout(20_000), // a stalled fetch (headers or body) is retried like a network error
-      })
+      fetch(
+        `${import.meta.env.VITE_API_BASE ?? '/v1'}/sessions/${session.sessionId}/questions/${s.index}/image${dark ? '?dark=true' : ''}`,
+        {
+          headers: { authorization: `Bearer ${api.accessToken}`, 'x-client': 'candidate' },
+          signal: AbortSignal.timeout(20_000), // a stalled fetch (headers or body) is retried like a network error
+        },
+      )
         .then((r) => {
           if (r.ok) return r.blob()
           throw Object.assign(new Error('image'), { status: r.status })

@@ -107,6 +107,7 @@ const fitsAtEveryWidth = async (page: Page, label: string, revisit?: () => Promi
 
 test('every candidate route fits at 360 / 390 / 430 / 768', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop', 'sets its own viewports')
+  test.setTimeout(180_000) // 40 full navigations plus registration and exam startup; keep per-action limits.
   const admin = uniq('admin')
   createAdminCli(admin)
   const { api, token } = await staffApi(admin)

@@ -1,4 +1,33 @@
-# Failover to the replica (R-049) — NEEDS REWORK
+# Managed recovery (R-072) — launch blocked pending drill
+
+Ops must provision a promotable managed standby, PITR and a second native application host. Verify provider
+promotion support, region, replication lag, pgvector, grants and encryption keys on staging. A daily snapshot
+or hourly dump alone cannot meet the objective. Fence old writers, drain queues, flush hot state, capture the
+last acknowledged sequence per candidate, promote the fenced standby, rotate protected connection files and
+activate one release and scheduler. Check audit, exam status, scores, pending releases, object hashes and
+answer parity before reopening. Measure from interruption to restored service (target under ten minutes);
+record lost seconds, errors and reconciliation. Rebuild the old primary from the survivor before failback.
+
+Before upgrading, drain old writers and flush all dirty sessions with the **old** worker. Verify PostgreSQL
+answer and sequence parity before starting the new release. Do not mix worker versions during an exam.
+
+Before migration 0007, finish active exams and drain all client retries. Earlier edits have no receipts;
+the new API rejects unverifiable retries. Verify `app_rw` has SELECT and INSERT on `app.session_edit_receipts`
+and include receipt counts and digests in recovery comparisons.
+
+REST and WS now wait for PostgreSQL to commit answer edits, per-sequence receipts and `sessions.last_seq` in one statement before
+acknowledging. Retries reuse their original sequence. The worker flushes integrity counters; it no longer
+writes answers. Finalization scores PostgreSQL rows. Heartbeats, presence and pending policy decisions still
+depend on Valkey. Reconcile integrity events, offline intervals and pending decisions before reopening.
+
+**Block exam launch pending verification.** On isolated staging, record acknowledged choices, flags and
+sequences over both transports. Lose Valkey immediately after ACK, reconnect with an empty cache and compare
+the recovered state with the recorded edits. Interrupt PostgreSQL during save, verify no false ACK, replay
+and race submission against the retry. Check one withheld result with the expected score. Repeat after
+standby promotion: primary commit alone does not guarantee standby parity. Record RTO, RPO and acknowledgement
+p95 at 2,000 sessions (target below 150 ms). No measured RTO/RPO yet.
+
+## Historical replica notes (R-049)
 
 > **The compose `pg-replica` service is gone (2026-11-22).** Supabase is the only database in every environment, so
 > there is no local Postgres replica to fail over to, and the `replica` profile no longer exists. This runbook's

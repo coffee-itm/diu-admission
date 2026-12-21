@@ -10,7 +10,6 @@ import {
   lt,
   programs,
   results,
-  sessionAnswers,
   sessions,
   sql,
   type DbOrTx,
@@ -32,65 +31,40 @@ import {
   answerKey,
   appendEvent,
   ensureHot,
-  getAnswers,
   getCounts,
   getPendingFinal,
   publishToConsole,
   publishToSession,
   recordPendingFinal,
   riskOf,
-  type HotAnswer,
+  savedState,
   type PaperEntry,
 } from './sessions'
 
 export { getPendingFinal, recordPendingFinal }
 
-/** Writes the hot answers + counters of one session to Postgres (one multi-row upsert). */
-export async function flushSession(ctx: Ctx, sessionId: string, db: DbOrTx = ctx.db) {
-  const [answers, counts, metaRaw] = await Promise.all([
-    getAnswers(ctx, sessionId),
-    getCounts(ctx, sessionId),
-    ctx.redis.hgetall(K.meta(sessionId)),
-  ])
-  if (!metaRaw.examId) return 0
-  const rows = Object.entries(answers).map(([qid, a]: [string, HotAnswer]) => ({
-    sessionId,
-    questionId: qid,
-    optionId: a.o,
-    flagged: a.f,
-    visited: a.v,
-    timeMs: a.t,
-    seq: a.s,
-    updatedAt: new Date(),
-  }))
-  if (rows.length)
-    await db
-      .insert(sessionAnswers)
-      .values(rows)
-      .onConflictDoUpdate({
-        target: [sessionAnswers.sessionId, sessionAnswers.questionId],
-        set: {
-          optionId: sql`excluded.option_id`,
-          flagged: sql`excluded.flagged`,
-          visited: sql`excluded.visited`,
-          timeMs: sql`excluded.time_ms`,
-          seq: sql`excluded.seq`,
-          updatedAt: sql`excluded.updated_at`,
-        },
-        setWhere: sql`${sessionAnswers.seq} <= excluded.seq`,
+/** Worker only: answers are already durable. Never replay a cache snapshot over a committed edit. */
+export async function flushSession(ctx: Ctx, sessionId: string) {
+  return withSessionLock(ctx, sessionId, async () => {
+    const [counts, meta] = await Promise.all([getCounts(ctx, sessionId), ctx.redis.hgetall(K.meta(sessionId))])
+    // A failed finalize restores active status. Keep its counters queued until closeHot or the next flush.
+    if (meta.status === 'finalizing') {
+      await ctx.redis.sadd(K.dirty, sessionId)
+      return 0
+    }
+    if (meta.status !== 'active') return 0
+    const risk = riskOf(counts, resolvePolicy(JSON.parse(meta.policy ?? '{}') as ViolationPolicy))
+    await ctx.db
+      .update(sessions)
+      .set({
+        lastSeq: sql`greatest(${sessions.lastSeq}, ${Number(meta.lastSeq ?? 0)})`,
+        violationCounts: counts,
+        riskScore: risk.score,
+        riskLevel: risk.level,
       })
-  const policy = JSON.parse(metaRaw.policy ?? '{}') as ViolationPolicy
-  const risk = riskOf(counts, resolvePolicy(policy))
-  await db
-    .update(sessions)
-    .set({
-      lastSeq: Number(metaRaw.lastSeq ?? 0),
-      violationCounts: counts,
-      riskScore: risk.score,
-      riskLevel: risk.level,
-    })
-    .where(eq(sessions.id, sessionId))
-  return rows.length
+      .where(and(eq(sessions.id, sessionId), eq(sessions.status, 'active')))
+    return 1
+  })
 }
 
 /** Flushes every dirty session (worker job `flushSessions`, every FLUSH_INTERVAL_MS). */
@@ -99,15 +73,19 @@ export async function flushDirty(ctx: Ctx, batch = 500) {
   for (;;) {
     const ids = await ctx.redis.spop(K.dirty, batch)
     if (!ids || ids.length === 0) break
+    let deferred = false
     for (const id of ids) {
       try {
-        total += await flushSession(ctx, id)
+        const flushed = await flushSession(ctx, id)
+        total += flushed
+        if (!flushed) deferred = true
       } catch (err) {
+        deferred = true
         await ctx.redis.sadd(K.dirty, id)
         ctx.log.error({ err, sessionId: id }, 'flush failed')
       }
     }
-    if (ids.length < batch) break
+    if (deferred || ids.length < batch) break
   }
   return total
 }
@@ -133,7 +111,7 @@ export type FinalReason = 'submitted' | 'expired' | 'terminated' | 'disqualified
 const STRENGTH: Record<FinalReason, number> = { disqualified: 3, terminated: 2, submitted: 1, expired: 1 }
 
 /**
- * Submit / expire / terminate (§11.5): flush → score → result (withheld) → session terminal → notify.
+ * Submit / expire / terminate (§11.5): read durable answers → score → result (withheld) → session terminal → notify.
  * Idempotent: a second call returns the existing outcome.
  *
  * D-05: before scoring, Valkey `status` is flipped to `finalizing` under the session lock. That waits for any in-flight
@@ -185,14 +163,14 @@ export async function finalizeSession(ctx: Ctx, sessionId: string, reason: Final
       const meta = await ensureHot(ctx, sessionId)
       const now = new Date()
       const paper = row.s.paper as PaperEntry[]
-      const answers = await getAnswers(ctx, sessionId)
+      // One database snapshot, including the empty-paper case. A cache outage between commit
+      // and cache refresh must not affect scoring. Fence a lost Valkey lease at the terminal write.
+      const { answers, seq } = await savedState(ctx, sessionId)
       const counts = await getCounts(ctx, sessionId)
       const policy = resolvePolicy(row.exam.violationPolicy as Partial<ViolationPolicy>)
 
       // Detector #16 (server side): too-fast answering.
-      const times = Object.values(answers)
-        .filter((a) => a.o)
-        .map((a) => a.t)
+      const times = answers.filter((a) => a.o).map((a) => a.t)
       const isFast = fastAnswers(times)
       if (isFast) {
         counts.fast_answers = (counts.fast_answers ?? 0) + 1
@@ -213,7 +191,7 @@ export async function finalizeSession(ctx: Ctx, sessionId: string, reason: Final
         (row.exam.programOverrides as Record<string, Partial<Thresholds>>)[row.programId],
       )
       const score = calculateScore({
-        answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, v.o])),
+        answers: Object.fromEntries(answers.map((a) => [a.qid, a.o])),
         questions: paper.map((p) => ({
           id: p.qid,
           section: p.section,
@@ -238,18 +216,20 @@ export async function finalizeSession(ctx: Ctx, sessionId: string, reason: Final
             : 'clear'
 
       await ctx.db.transaction(async (tx) => {
-        await flushSession(ctx, sessionId, tx)
-        await tx
+        const [closed] = await tx
           .update(sessions)
           .set({
             status,
+            lastSeq: Math.max(seq, meta.lastSeq),
             submittedAt: now,
             terminatedReason: detail ?? null,
             violationCounts: counts,
             riskScore: risk.score,
             riskLevel: risk.level,
           })
-          .where(and(eq(sessions.id, sessionId), eq(sessions.status, 'active')))
+          .where(and(eq(sessions.id, sessionId), eq(sessions.status, 'active'), eq(sessions.lastSeq, seq)))
+          .returning({ id: sessions.id })
+        if (!closed) throw new AppError('CONFLICT', 'Session changed, retry')
         await tx
           .insert(results)
           .values({

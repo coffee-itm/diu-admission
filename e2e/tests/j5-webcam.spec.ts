@@ -103,8 +103,14 @@ test.describe('J5 webcam proctoring', () => {
         { timeout: 30_000 },
       )
       .toBeGreaterThan(0)
-    const flagged =
-      await sql`select flags from app.proctor_snapshots where session_id = ${s!.id} and 'no_face' = any(flags)`
-    expect(flagged.length).toBeGreaterThan(0)
+    await expect
+      .poll(
+        async () =>
+          (
+            await sql`select count(*)::int as n from app.proctor_snapshots where session_id = ${s!.id} and 'no_face' = any(flags)`
+          )[0]!.n,
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(0)
   })
 })
