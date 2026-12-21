@@ -1,0 +1,19 @@
+# Private Ubuntu 24.04 runner image: PG 17.12 + vector 1.0.0, Mailpit 1.27.0, Valkey 8.1.13, VersityGW 1.11.0
+1d0518b561093b7245c38e223be6ac7cb2ea7f01a44aa284b53dba48a23d0ad4  bin/postgres
+2e09a94d13acb7d0032671d50f9b4c2709b81ed2495ad9a2d12e41cf2acd8c42  pg/usr/lib/postgresql/17/bin/initdb
+527843dee076ce2283e5b7b7a2503f2c2b94ad196834bb6fc2535be7c2c0b7fe  pg/usr/lib/postgresql/17/bin/pg_ctl
+d780fa3ff9feda48ba44be83f9ad53e83ed3d25f0604a0375ae550289b79b9ae  pg/usr/lib/postgresql/17/bin/pg_dump
+13c6b1de735fd3342863cb50094b428115f67edc0efc80bae0be2f005e9726a2  pg/usr/lib/postgresql/17/bin/pg_restore
+bea438d5b1fd9092ca2703fce0a4bf284c22fb6dcc7d41d1ad32a09d50076044  pg/usr/lib/postgresql/17/bin/psql
+a87e380b5a4b5b308a5cd6ca33128cc55fa7373f6a4c56073380b8b582fa0bca  pg/usr/lib/postgresql/17/bin/createdb
+f4f00d260ca2fba6f9840c81330c7547b8dc1bf87416ad91b970dc10daa6c41d  pg/usr/lib/postgresql/17/lib/vector.so
+a31408f17bcb21bea65c75ec23ea11716eefacb48309280c48bd7406768e7e35  bin/initdb
+31b9c7a6c3d6dea40227a492447becbd44494c844b43c64382bf06156af07a1a  bin/pg_ctl
+b887d578a6eaf2fef4f936dcf86bac0c61c7815a87f40a8e8599689e935b4a27  bin/pg_dump
+ad5b4bff4fd6e5c5f436603e3c1d57babb43a54326cc240c628bb891169ae7f9  bin/pg_restore
+160765364c5436b70f4b6b9e049f366a917f582feae53c4303e8fd50ba3cd630  bin/psql
+b3c4023610a228ad43516900766c178c36871b9d3974d120e908585352e9c340  bin/createdb
+f66ddf2f9c4fe4d96d8cfbd313b53b1727473d67613f6bd18468af2b93b76b22  bin/mailpit
+296912d8c967342625c27de5979fcc63d5a0d073f2536e91d16daec0fb2246ec  bin/valkey-server
+7b3848cb2bc216ad4f05e8005a19182eb87af06e4f3d7528fe35852e9c8b2b0e  bin/valkey-cli
+3d407e939e568e076bd2d0fa7a4f5c34a8cda50b514da9d881e2e3affa69b794  bin/versitygw

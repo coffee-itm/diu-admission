@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { loadConfig } from '../src/config'
 import { createContext } from '../src/core/context'
 import { buildApp } from '../src/app'
-import { http, setupApp, type TestEnv } from './helpers'
+import { http, setupApp, testConfig, type TestEnv } from './helpers'
 
 let env: TestEnv
 beforeAll(async () => (env = await setupApp()))
@@ -86,21 +85,16 @@ describe('OpenAPI from the Zod contracts (D-06a)', () => {
   })
 
   it('has no /v1/docs in production', async () => {
-    const cfg = loadConfig({
-      NODE_ENV: 'production',
-      DATABASE_URL: process.env.TEST_DATABASE_URL!,
-      VALKEY_URL: process.env.TEST_VALKEY_URL!,
-      APP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
-      JWT_SECRET: 'test-jwt-secret-that-is-long-enough-1234567890',
-      COOKIE_SECRET: 'test-cookie-secret-123',
-      EMAIL_DRIVER: 'console',
-      LOG_LEVEL: 'silent',
-    } as NodeJS.ProcessEnv)
+    const cfg = { ...testConfig(), isProd: true }
     expect(cfg.isProd).toBe(true)
     const ctx = createContext(cfg, 'test-prod')
     const app = await buildApp(ctx, { logger: false })
     try {
       await app.ready()
+      const headers = { 'x-forwarded-for': '127.0.0.1', 'cf-connecting-ip': '203.0.113.1' }
+      expect((await app.inject({ url: '/v1/metrics', headers, remoteAddress: '127.0.0.1' })).statusCode).toBe(404)
+      expect((await app.inject({ url: '/v1/metrics', headers, remoteAddress: '192.0.2.1' })).statusCode).toBe(403)
+      expect((await app.inject({ url: '/v1/auth/logout', method: 'POST' })).statusCode).toBe(403)
       for (const url of ['/v1/docs', '/v1/docs/', '/v1/docs/json'])
         expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404)
     } finally {

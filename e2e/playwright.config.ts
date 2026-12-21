@@ -1,9 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// E2E (§18.1): runs against `docker compose --profile infra up -d` + `pnpm dev`, or the containerized stack
-// (`docker compose --profile dev up -d`) with CANDIDATE_URL=http://localhost:8080 CONSOLE_URL=http://localhost:8080/console
-// E2E_RESET_RATE_LIMITS=1.
-// CANDIDATE_URL / CONSOLE_URL can point at a staging deployment instead.
+// E2E (§18.1) mutates local data. Export the private disposable targets in README before discovery.
 const automationFlags = { args: ['--disable-blink-features=AutomationControlled'] }
 
 export default defineConfig({

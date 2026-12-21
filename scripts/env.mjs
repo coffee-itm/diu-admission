@@ -145,6 +145,67 @@ async function check(env) {
 }
 
 const cmd = process.argv[2] ?? 'check'
+if (cmd === 'native') {
+  const file = join(process.env.DIU_NATIVE_STATE, 'local.env')
+  const db = b64url(24)
+  const vk = b64url(24)
+  const access = randomBytes(10).toString('hex')
+  const secret = b64url(32)
+  const api = 'http://127.0.0.1:13000'
+  const candidate = 'http://127.0.0.1:15173'
+  const staff = 'http://127.0.0.1:15174'
+  const storage = 'http://127.0.0.1:17070'
+  const values = {
+    ...INIT(),
+    NODE_ENV: 'development',
+    HOST: '127.0.0.1',
+    PORT: 13000,
+    TRUST_PROXY: 'false',
+    APP_ORIGIN_CANDIDATE: candidate,
+    APP_ORIGIN_CONSOLE: staff,
+    API_ORIGIN: api,
+    CANDIDATE_URL: candidate,
+    CONSOLE_URL: staff,
+    MAILPIT_URL: 'http://127.0.0.1:18025',
+    VITE_API_BASE: api + '/v1',
+    VITE_WS_BASE: api + '/v1',
+    CONSOLE_BASE: '/',
+    PGUSER: 'diu',
+    PGHOST: '127.0.0.1',
+    PGPORT: 15432,
+    PGPASSWORD: db,
+    DATABASE_URL: `postgres://diu:${db}@127.0.0.1:15432/diu_e2e`,
+    TEST_DATABASE_URL: `postgres://diu:${db}@127.0.0.1:15432/diu_test`,
+    VALKEY_PASSWORD: vk,
+    VALKEY_URL: `redis://:${vk}@127.0.0.1:16379/14`,
+    TEST_VALKEY_URL: `redis://:${vk}@127.0.0.1:16380/15`,
+    S3_BUCKET: 'diu-e2e',
+    S3_ENDPOINT: storage,
+    S3_PUBLIC_ENDPOINT: storage,
+    S3_ACCESS_KEY_ID: access,
+    S3_SECRET_ACCESS_KEY: secret,
+    TEST_S3_BUCKET: 'diu-test',
+    TEST_S3_ENDPOINT: storage,
+    TEST_S3_ACCESS: access,
+    TEST_S3_SECRET: secret,
+    EMAIL_DRIVER: 'smtp',
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: 11025,
+    WORKER_METRICS_PORT: 19464,
+    RENDER_WORKERS: 1,
+    DB_POOL_MAX: 6,
+    LOG_LEVEL: 'info',
+  }
+  if (!existsSync(file))
+    writeFileSync(
+      file,
+      Object.entries(values)
+        .map(([k, v]) => `${k}=${v}\n`)
+        .join(''),
+      { mode: 0o600, flag: 'wx' },
+    )
+  process.exit(0)
+}
 if (cmd === 'init') {
   if (existsSync(ENV)) {
     console.log('.env already exists; not touching it (run `node scripts/env.mjs check`).')

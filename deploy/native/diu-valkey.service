@@ -1,0 +1,33 @@
+[Unit]
+Description=DIU admission private Valkey
+After=network.target
+
+[Service]
+CPUWeight=300
+Type=exec
+User=diu-valkey
+Group=diu-valkey
+StateDirectory=diu-valkey
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/diu-valkey
+ExecStart=/usr/bin/env /opt/diu/bin/valkey-server /etc/diu/valkey.conf
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=90
+LimitNOFILE=65536
+LimitCORE=0
+MemoryMax=2304M
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

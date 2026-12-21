@@ -1,0 +1,19 @@
+[Unit]
+Description=Encrypted DIU backup to private R2
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=diu-backup
+Group=diu-backup
+StateDirectory=diu-backup
+EnvironmentFile=/etc/diu/backup.env
+Environment=BACKUP_DIR=/var/lib/diu-backup REQUIRE_OFFSITE=1 VALKEY_CLI=valkey-cli
+ExecStart=/usr/bin/bash /opt/diu/current/backup/dump.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+Nice=10
+MemoryMax=768M

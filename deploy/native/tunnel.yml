@@ -1,0 +1,11 @@
+tunnel: REPLACE_UUID
+credentials-file: /etc/cloudflared/REPLACE_UUID.json
+metrics: 127.0.0.1:20241
+ingress:
+  - hostname: api.example.edu
+    path: ^/v1/metrics
+    service: http_status:404
+  - hostname: api.example.edu
+    path: ^/v1/
+    service: http://127.0.0.1:13001
+  - service: http_status:404

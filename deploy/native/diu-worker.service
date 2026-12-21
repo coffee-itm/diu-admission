@@ -1,0 +1,45 @@
+[Unit]
+Description=DIU admission worker
+After=network-online.target diu-valkey.service
+Wants=network-online.target diu-valkey.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+User=diu-worker
+Group=diu-worker
+WorkingDirectory=/opt/diu/current/worker
+EnvironmentFile=/etc/diu/runtime.env
+# Enforce production regardless of what an operator leaves in runtime.env.
+Environment=NODE_ENV=production
+# /usr/bin/env overrides EnvironmentFile=, which systemd applies after Environment=.
+ExecStart=/usr/bin/env NODE_ENV=production /opt/node24/bin/node dist/index.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+MemoryMax=1536M
+LimitNOFILE=16384
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

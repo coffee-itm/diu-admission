@@ -10,6 +10,7 @@ import {
   questionOptions,
   questions,
   sessionAnswers,
+  sessionEditReceipts,
   sessionEvents,
   sessions,
   sql,
@@ -258,16 +259,107 @@ export interface ProcessResult {
   terminate?: { reason: string; status: 'terminated' | 'disqualified' }
 }
 
-/**
- * Applies state messages in order (§5.3, §11.4). Idempotent by seq: seq ≤ lastSeq is acked and ignored.
- * Violations are recounted server-side and run through the policy engine (§12.4).
- */
 /** D-24: the 409 for "a policy decision is pending". Same code/status/body as any CONFLICT (nothing extra reaches the
  * candidate); the class lets the REST path recognise it and apply the decision. */
 export class PendingDecisionError extends AppError {
   constructor() {
     super('CONFLICT', 'Session is being finalized, retry')
   }
+}
+
+type AnswerChange = { qid: string; seq: number; opt?: string | null; flagged?: boolean; elapsed?: number }
+type Receipt = { seq: number; digest: string }
+
+async function verifyReplay(ctx: Ctx, sessionId: string, receipts: Receipt[]) {
+  if (!receipts.length) return
+  const r = sessionEditReceipts
+  const saved = await ctx.db
+    .select({ seq: r.seq, digest: r.digest })
+    .from(r)
+    .where(
+      and(
+        eq(r.sessionId, sessionId),
+        inArray(
+          r.seq,
+          receipts.map((item) => item.seq),
+        ),
+      ),
+    )
+  const bySeq = new Map(saved.map((item) => [item.seq, item.digest]))
+  if (receipts.some((item) => bySeq.get(item.seq) !== item.digest))
+    throw new AppError('CONFLICT', 'Edit does not match the saved sequence')
+}
+type SavedAnswer = { qid: string; o: string | null; f: boolean; v: boolean; t: number; s: number }
+
+/** Read the cursor and answers in one snapshot, even for an unanswered session. */
+export async function savedState(ctx: Ctx, sessionId: string) {
+  const rows = await ctx.db
+    .select({ seq: sessions.lastSeq, status: sessions.status, answer: sessionAnswers })
+    .from(sessions)
+    .leftJoin(sessionAnswers, eq(sessionAnswers.sessionId, sessions.id))
+    .where(eq(sessions.id, sessionId))
+  const session = rows[0]
+  if (!session) throw new AppError('NOT_FOUND', 'Session not found')
+  const answers: SavedAnswer[] = []
+  for (const { answer: a } of rows)
+    if (a) answers.push({ qid: a.questionId, o: a.optionId, f: a.flagged, v: a.visited, t: a.timeMs, s: a.seq })
+  return { seq: session.seq, status: session.status, answers }
+}
+
+// Called under the transport's session lock. One implicit PostgreSQL transaction per run of edits:
+// fence stale writers on the session row, merge only touched fields and return the committed cache values.
+// In particular, a flag after an interrupted cache update must not clear a saved option.
+async function saveChanges(
+  ctx: Ctx,
+  sessionId: string,
+  meta: HotMeta,
+  changes: Map<string, AnswerChange>,
+  receipts: Receipt[],
+) {
+  const seq = Math.max(...Array.from(changes.values(), (a) => a.seq))
+  const rows = await ctx.db.execute<SavedAnswer>(sql`
+    with advanced as (
+      update app.sessions set last_seq = ${seq}
+      where id = ${sessionId} and status = 'active' and last_seq <= ${meta.lastSeq}
+      returning id
+    ), recorded as (
+      insert into app.session_edit_receipts (session_id, seq, digest)
+      select id, seq, digest from advanced cross join
+        jsonb_to_recordset(${JSON.stringify(receipts)}::jsonb) as r(seq int, digest text)
+    ), edits as (
+      select * from jsonb_to_recordset(${JSON.stringify([...changes.values()])}::jsonb)
+        as e(qid uuid, seq int, opt uuid, flagged boolean, elapsed int)
+    )
+    insert into app.session_answers as a (session_id, question_id, option_id, flagged, time_ms, seq)
+    select id, qid, opt, coalesce(flagged, false), coalesce(elapsed, 0), seq from advanced cross join edits
+    on conflict (session_id, question_id) do update set
+      option_id = case when (select elapsed from edits where qid = excluded.question_id) is null
+                       then a.option_id else excluded.option_id end,
+      flagged = coalesce((select flagged from edits where qid = excluded.question_id), a.flagged),
+      visited = true, time_ms = greatest(a.time_ms, excluded.time_ms), seq = excluded.seq, updated_at = now()
+    returning question_id as qid, option_id as o, flagged as f, visited as v, time_ms as t, seq as s
+  `)
+  if (!rows.length) {
+    // A previous attempt may have committed but lost its reply. Repair from the authoritative rows
+    // before reconnect/replay; never overwrite a committed sequence with a different payload.
+    const saved = await savedState(ctx, sessionId)
+    if (saved.status !== 'active') throw new AppError('SESSION_TERMINATED', 'This exam session has ended')
+    await cacheAnswers(ctx, sessionId, saved.answers, saved.seq)
+    if (saved.seq !== seq) throw new AppError('CONFLICT', 'Session changed, retry')
+    await verifyReplay(ctx, sessionId, receipts)
+  } else await cacheAnswers(ctx, sessionId, rows, seq)
+  meta.lastSeq = seq
+  changes.clear()
+  receipts.length = 0
+}
+
+async function cacheAnswers(ctx: Ctx, sessionId: string, rows: SavedAnswer[], seq: number) {
+  const m = ctx.redis.multi()
+  if (rows.length)
+    m.hset(K.answers(sessionId), Object.fromEntries(rows.map(({ qid, ...a }) => [qid, JSON.stringify(a)])))
+  m.hset(K.meta(sessionId), 'lastSeq', String(seq))
+  const replies = await m.exec()
+  if (!replies || replies.some(([err]) => err)) throw new Error('Session cache update failed')
 }
 
 export async function processMessages(
@@ -279,73 +371,74 @@ export async function processMessages(
 ): Promise<ProcessResult> {
   const res: ProcessResult = { acks: [], out: [] }
   assertWritable(meta)
-  // D-19: a policy decision is waiting to be applied: no more writes, no ack (the client keeps the batch pending).
-  if (await ctx.redis.exists(K.pendingFinal(sessionId))) throw new PendingDecisionError()
+  // Read independent keys together under the session lock. Heartbeats need no paper.
+  const needsPaper = msgs.some((m) => m.seq > meta.lastSeq && (m.t === 'answer' || m.t === 'flag' || m.t === 'nav'))
+  const [pending, paper] = await Promise.all([
+    ctx.redis.exists(K.pendingFinal(sessionId)),
+    needsPaper ? getPaper(ctx, sessionId) : [],
+  ])
+  // D-19: no writes or acknowledgments while a policy decision is pending.
+  if (pending) throw new PendingDecisionError()
   if (isPastGrace(meta)) throw new AppError('SESSION_EXPIRED', 'Time is up')
-  const paper = await getPaper(ctx, sessionId)
   const byQid = new Map(paper.map((p) => [p.qid, p]))
   const now = Date.now()
+  const changes = new Map<string, AnswerChange>()
+  // Both transports deliver ordered batches. Bind each individual edit, even when
+  // several edits to one question collapse into one session_answers upsert.
+  const receipts: Receipt[] = []
+  const replays: Receipt[] = []
+  for (const [i, msg] of msgs.entries()) {
+    if (i && msg.seq <= msgs[i - 1]!.seq) throw new AppError('CONFLICT', 'Expected unique increasing sequences')
+    if (msg.seq <= meta.lastSeq && (msg.t === 'answer' || msg.t === 'flag' || msg.t === 'nav'))
+      replays.push({ seq: msg.seq, digest: createHash('sha256').update(canonicalJson(msg)).digest('hex') })
+  }
+  await verifyReplay(ctx, sessionId, replays)
 
   for (const msg of msgs) {
     if (msg.seq <= meta.lastSeq) {
       res.acks.push(msg.seq)
       continue
     }
+    if (msg.t === 'answer' || msg.t === 'flag' || msg.t === 'nav') {
+      if (msg.t === 'nav' && !paper[msg.index]) throw new AppError('VALIDATION_FAILED', 'Invalid question index')
+      const qid = msg.t === 'nav' ? paper[msg.index]!.qid : msg.qid
+      const item = byQid.get(qid)
+      if (!item) throw new AppError('VALIDATION_FAILED', 'Question is not part of this paper')
+      const change = changes.get(qid) ?? { qid, seq: msg.seq }
+      change.seq = msg.seq
+      if (msg.t === 'answer') {
+        if (msg.opt !== null && !item.optionOrder.includes(msg.opt))
+          throw new AppError('VALIDATION_FAILED', 'Option is not part of this question')
+        change.opt = msg.opt
+        change.elapsed = Math.max(change.elapsed ?? 0, msg.timeMs)
+      } else if (msg.t === 'flag') change.flagged = msg.on
+      else await ctx.redis.hset(K.meta(sessionId), 'index', String(msg.index))
+      changes.set(qid, change)
+      receipts.push({ seq: msg.seq, digest: createHash('sha256').update(canonicalJson(msg)).digest('hex') })
+      res.acks.push(msg.seq)
+      continue
+    }
+    // Never let a heartbeat or policy event advance the replay cursor past an uncommitted edit.
+    if (changes.size) await saveChanges(ctx, sessionId, meta, changes, receipts)
     switch (msg.t) {
-      case 'answer':
-      case 'flag': {
-        const item = byQid.get(msg.qid)
-        if (!item) throw new AppError('VALIDATION_FAILED', 'Question is not part of this paper')
-        const prevRaw = await ctx.redis.hget(K.answers(sessionId), msg.qid)
-        const prev: HotAnswer = prevRaw
-          ? (JSON.parse(prevRaw) as HotAnswer)
-          : { o: null, f: false, v: true, t: 0, s: 0 }
-        if (msg.t === 'answer') {
-          if (msg.opt !== null && !item.optionOrder.includes(msg.opt))
-            throw new AppError('VALIDATION_FAILED', 'Option is not part of this question')
-          prev.o = msg.opt
-          prev.t = Math.max(prev.t, msg.timeMs)
-        } else prev.f = msg.on
-        prev.v = true
-        prev.s = msg.seq
-        await ctx.redis
-          .multi()
-          .hset(K.answers(sessionId), msg.qid, JSON.stringify(prev))
-          .sadd(K.dirty, sessionId)
-          .exec()
-        break
-      }
-      case 'nav': {
-        const item = paper[msg.index]
-        if (item) {
-          const prevRaw = await ctx.redis.hget(K.answers(sessionId), item.qid)
-          const prev: HotAnswer = prevRaw
-            ? (JSON.parse(prevRaw) as HotAnswer)
-            : { o: null, f: false, v: true, t: 0, s: msg.seq }
-          prev.v = true
-          await ctx.redis
-            .multi()
-            .hset(K.answers(sessionId), item.qid, JSON.stringify(prev))
-            .hset(K.meta(sessionId), 'index', String(msg.index))
-            .sadd(K.dirty, sessionId)
-            .exec()
-        }
-        break
-      }
       case 'hb': {
-        meta.lastHb = now
-        await ctx.redis
+        // Pending edits have already committed. Advance the heartbeat cursor in the same write.
+        const replies = await ctx.redis
           .multi()
-          .hset(K.meta(sessionId), 'lastHb', String(now))
+          .hset(K.meta(sessionId), 'lastHb', String(now), 'lastSeq', String(msg.seq))
           .zadd(K.active, now, sessionId)
           .pexpire(K.socket(sessionId), 20_000)
           .exec()
+        if (!replies || replies.some(([err]) => err)) throw new Error('Heartbeat cache update failed')
+        meta.lastHb = now
+        meta.lastSeq = msg.seq
         res.out.push({
           t: 'time',
           serverTime: new Date(now).toISOString(),
           deadline: new Date(meta.deadline).toISOString(),
         })
-        break
+        res.acks.push(msg.seq)
+        continue
       }
       case 'event': {
         const decision = await recordClientEvent(ctx, sessionId, meta, {
@@ -368,6 +461,7 @@ export async function processMessages(
     await bumpSeq(ctx, sessionId, meta, msg.seq)
     res.acks.push(msg.seq)
   }
+  if (changes.size) await saveChanges(ctx, sessionId, meta, changes, receipts)
   return res
 }
 
@@ -583,20 +677,20 @@ export async function questionForCandidate(
   let cached = await ctx.redis.get(cacheKey)
   if (!cached)
     cached = await singleFlight(cacheKey, async () => {
+      // Fetch only candidate-visible fields. The paper determines option order below.
       const [q] = await ctx.db
-        .select({ stem: questions.stem, imageKey: questions.imageKey })
+        .select({
+          stem: questions.stem,
+          imageKey: questions.imageKey,
+          options: sql<Record<string, string>>`coalesce(jsonb_object_agg(${questionOptions.id}, ${questionOptions.text})
+            filter (where ${questionOptions.id} is not null), '{}'::jsonb)`,
+        })
         .from(questions)
+        .leftJoin(questionOptions, eq(questionOptions.questionId, questions.id))
         .where(eq(questions.id, item.qid))
-      const opts = await ctx.db
-        .select({ id: questionOptions.id, text: questionOptions.text })
-        .from(questionOptions)
-        .where(eq(questionOptions.questionId, item.qid))
+        .groupBy(questions.id)
       if (!q) throw new AppError('NOT_FOUND', 'Question not found')
-      const v = JSON.stringify({
-        stem: q.stem,
-        imageKey: q.imageKey,
-        options: Object.fromEntries(opts.map((o) => [o.id, o.text])),
-      })
+      const v = JSON.stringify(q)
       await ctx.redis.set(cacheKey, v, 'EX', 3600)
       return v
     })

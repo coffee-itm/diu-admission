@@ -1,5 +1,26 @@
 # Backups and restore (R-036, §9 layer 3)
 
+Native: install `diu-backup.service`, `diu-backup.timer` (02:15 UTC) and `diu-exam-backup.timer` (hourly :05).
+Enable the nightly timer permanently. Configure protected `/etc/diu/backup.env` with `DATABASE_DIRECT_URL`
+(read-only backup role, explicit port and URL-safe password, verified TLS), `PGSSLROOTCERT`, `BACKUP_AGE_RECIPIENT`,
+`VALKEY_URL` and separate scoped backup `S3_*` credentials. Install PG17 tools, zstd, age, rclone and valkey-cli.
+State: `/var/lib/diu-backup`. Alert on failed timers/upload and stale backups. Apply equivalent off-site lifecycle
+and preserve monthly copies. Keep age identity and record encryption keys separately off host.
+
+Run weekly on an isolated recovery host with a fresh empty loopback `diu_restore` database, PG17 with pgvector,
+required roles and matching extension schemas. Copy encrypted dump and SHA sidecar, set `BACKUP_DIR`,
+`AGE_IDENTITY`, `VERIFY_DATABASE_URL` and a frozen source `DATABASE_DIRECT_URL` in protected environment files.
+Use `infra/backup/verify.sh` against that same snapshot; comparisons to an advancing primary may fail. For a
+local frozen drill, after sourcing `local.env`, set `DATABASE_DIRECT_URL=$DATABASE_URL` and
+`VERIFY_DATABASE_URL=${DATABASE_URL%/*}/diu_restore` on the isolated cluster. Export both URLs, use a fresh
+`BACKUP_DIR`, unset `S3_*`, `REQUIRE_OFFSITE` and `VALKEY_URL`, then run `infra/backup/dump.sh` first.
+Run verification from a trusted checkout of the matching revision with Node 24 and `pnpm install --frozen-lockfile`.
+The verifier refuses to overwrite an existing `app` schema. Separately check off-database anchors with the
+compiled `audit-verify` CLI configured for the restore and read-only object storage, compare all object hashes
+against the frozen manifest, test exam/session states and record RTO/RPO.
+
+### Historical Compose schedule
+
 - `backup` container (prod profile): nightly `dump.sh` at 02:15, hourly while `/backups/.exam-window` exists,
   weekly `verify.sh` (Sunday 04:30).
 - Dumps: `pg_dump -Fc` of schema `app` → zstd → **age** encrypted to `BACKUP_AGE_RECIPIENT` → `/backups` + R2.
@@ -15,15 +36,43 @@ grep public diu-backup.key           # → put the "age1…" value in BACKUP_AGE
 
 ## Restore drill
 
-`verify.sh` checks row counts on 7 tables **and** that the restored audit-chain head hash equals the live row with
-the same id (checksum). It exits non-zero on any mismatch, failed checksum file or failed decrypt.
+`verify.sh` compares seven table counts, sequence names and last values, exam and session IDs and statuses,
+and constraints by relation, name, definition and validation state. PostgreSQL's `pg_get_constraintdef(oid,true)`
+ignores redundant parentheses introduced during restore while preserving meaningful grouping. Use matching
+PostgreSQL versions and search paths on both sides. The verifier compares SHA-256 digests of all audit rows
+and database anchors in ID order, recomputes the restored chain from genesis using the API's `verifyAuditChain`,
+checks the verified count and validates every database anchor against its row. Any mismatch, missing verifier,
+query error, failed checksum or failed decryption exits non-zero.
+
+### Disposable CI drill
+
+After workspace installation and native provisioning, run as a non-root user with `zstd` and `openssl`:
 
 ```bash
-AGE_IDENTITY=./diu-backup.key infra/backup/restore.sh /backups/diu-<ts>.dump.zst.age postgres://…/scratch
-AGE_IDENTITY=./diu-backup.key VERIFY_DATABASE_URL=postgres://…/scratch infra/backup/verify.sh
+PATH="/tmp/opencode/diu-native/bin:$PATH" bash infra/backup/drill.sh
+```
+
+The script clears inherited service settings, generates credentials and an age key, starts a temporary
+loopback PostgreSQL cluster on a dynamic port, checks its data directory and migrates a fresh source.
+It restores into a new database for each case and removes the cluster and key on exit. On 2026-12-20 the
+local drill verified two events and one anchor, rejected an earlier payload change with the head intact,
+and rejected a matching corrupted dump at row 1. This covers database recovery only; R2 remains a separate drill.
+
+### Manual recovery commands
+
+```bash
+# Choose one per fresh scratch database, after exporting protected settings above:
+infra/backup/restore.sh "$BACKUP_DIR/diu-${ts}.dump.zst.age"
+infra/backup/verify.sh
 ```
 
 Record each drill (date, file, PASS/FAIL, duration) below.
+
+**2026-12-20 — PASS (R-072, isolated native PostgreSQL 17.12).** `diu-20261220T091820Z.dump.zst.age`:
+dump 0.57 s, restore and verify 6.65 s. All seven counts matched (1 user, 219 questions, other tables empty;
+no audit head). The original `candidate_gpa_ck` with `BETWEEN` passed after restore. Changing only the
+isolated source's SSC GPA upper bound from 5 to 6 and restoring the same dump into fresh scratch produced
+a constraint mismatch (exit 1).
 
 | Date       | Dump                                                                                                              | Result   | Notes                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | :--------- | :---------------------------------------------------------------------------------------------------------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

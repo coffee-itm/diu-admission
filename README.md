@@ -25,6 +25,35 @@ Plan: [`docs/rebuild_plan.md`](docs/rebuild_plan.md) · Status: [`docs/STATUS.md
 
 ## Run locally
 
+Use a private Linux host, Node 24, pnpm 11.13.1 and the [native prerequisites and release runbook](docs/runbooks/deploy.md).
+The following starts isolated loopback services and production-built portals without reading the root `.env`.
+
+```bash
+# On a fresh Ubuntu 24.04 x86-64 host only, first run scripts/provision-native.sh.
+export PATH="/tmp/opencode/diu-native/bin:$PATH"
+export DIU_NATIVE_STATE=/tmp/opencode/diu-native/state
+if [[ -f /tmp/opencode/diu-native/installed.sha256 ]]; then
+  export DIU_NATIVE_CHECKSUMS=/tmp/opencode/diu-native/installed.sha256
+fi
+scripts/run-native.sh preflight
+scripts/setup-native.sh
+scripts/run-native.sh start
+scripts/run-native.sh status
+set -a
+source "$DIU_NATIVE_STATE/local.env"
+set +a
+deploy/native/smoke.sh
+pnpm test:integration
+pnpm test:e2e
+# When finished: scripts/run-native.sh stop
+```
+
+Candidate http://127.0.0.1:15173 · Staff http://127.0.0.1:15174 · API http://127.0.0.1:13000/v1/ready ·
+Mailpit http://127.0.0.1:18025. To create a local administrator after exporting the environment, run
+`node "$DIU_NATIVE_STATE/build/api/cli.js" create-admin` and follow the prompts. Keep this shell private.
+
+### Legacy Compose development
+
 **Prerequisites:** Node.js ≥ 24, Docker with Compose v2 (daemon running), Git. pnpm is activated automatically via
 corepack at the version pinned in `package.json`.
 
@@ -79,8 +108,8 @@ docker compose --profile '*' down                             # stop everything 
 
 ```bash
 pnpm test                       # unit (domain 100 % lines, schemas, api-client, detectors, email)
-pnpm test:integration           # API + DB + Valkey (Testcontainers; or TEST_DATABASE_URL/TEST_VALKEY_URL)
-pnpm test:e2e                   # Playwright J1–J5 against `pnpm dev` (or the container stack, see e2e/playwright.config.ts)
+pnpm test:integration           # Testcontainers if no TEST_* targets; otherwise disposable native stack
+pnpm test:e2e                   # Playwright J1–J5, local disposable targets above
 pnpm lint && pnpm typecheck
 ```
 

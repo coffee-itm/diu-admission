@@ -35,7 +35,7 @@ const send = (ws: WebSocket, m: ServerMessage) => ws.readyState === ws.OPEN && w
 const routes: FastifyPluginAsync = async (app) => {
   const ctx = app.ctx
   const origins = new Set(allowedOrigins(ctx.config))
-  const originOk = (o: string | undefined) => !o || origins.has(o) || !ctx.config.isProd
+  const originOk = (o: string | undefined) => (o === undefined ? !ctx.config.isProd : origins.has(o))
 
   // Exam channel (§10.3).
   app.get(

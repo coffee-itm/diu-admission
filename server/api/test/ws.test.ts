@@ -38,6 +38,10 @@ afterAll(async () => {
 })
 
 type Msg = { t: string; [k: string]: unknown }
+it.each(['/v1/ws', '/v1/ws/console'])('rejects untrusted browser origin on %s', async (path) => {
+  const socket = new WebSocket(urlA + path, { origin: 'https://preview.pages.dev' })
+  expect(await new Promise((resolve) => socket.once('close', resolve))).toBe(4003)
+})
 function client(url: string) {
   const ws = new WebSocket(`${url}/v1/ws`)
   const inbox: Msg[] = []

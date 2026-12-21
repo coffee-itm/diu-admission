@@ -41,7 +41,7 @@ const schema = z.object({
   COOKIE_SECRET: z.string().min(16),
   DATABASE_URL: z.string().min(1),
   DATABASE_DIRECT_URL: z.string().optional(),
-  DB_POOL_MAX: z.coerce.number().int().default(20),
+  DB_POOL_MAX: z.coerce.number().int().positive().default(20),
   VALKEY_URL: z.string().min(1),
   FLUSH_INTERVAL_MS: z.coerce.number().int().min(500).default(10_000),
   EMAIL_DRIVER: z.enum(['smtp', 'console']).default('smtp'),
@@ -122,8 +122,50 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const c = parsed.data
   if (c.NODE_ENV === 'production' && !c.TURNSTILE_VERIFY_URL.startsWith('https://'))
     throw new Error('TURNSTILE_VERIFY_URL must be https in production')
-  if (c.NODE_ENV === 'production' && c.TRUST_PROXY === true)
-    throw new Error('TRUST_PROXY=true lets clients spoof their IP; list the proxy networks instead')
+  if (c.NODE_ENV === 'production') {
+    if (c.HOST !== '127.0.0.1' || c.TRUST_PROXY !== 'loopback')
+      throw new Error('Require HOST=127.0.0.1 and TRUST_PROXY=loopback')
+    if (c.RUN_MIGRATIONS) throw new Error('Run migrations separately before activation')
+    const origins = [c.APP_ORIGIN_CANDIDATE, c.APP_ORIGIN_CONSOLE, c.API_ORIGIN]
+    const domain = new URL(c.API_ORIGIN).hostname.split('.').slice(1).join('.')
+    if (
+      c.CORS_EXTRA_ORIGINS.length ||
+      c.COOKIE_SAME_SITE !== 'strict' ||
+      new Set(origins).size !== 3 ||
+      !domain.includes('.') ||
+      /(?:^|\.)(pages\.dev|vercel\.app)$/.test(domain) ||
+      origins.some((s) => {
+        const u = new URL(s)
+        return u.protocol !== 'https:' || u.origin !== s || u.hostname.split('.').slice(1).join('.') !== domain
+      })
+    )
+      throw new Error('Require three distinct sibling HTTPS origins and strict cookies; no preview origins')
+    for (const connection of [c.DATABASE_URL, c.DATABASE_DIRECT_URL].filter(Boolean)) {
+      const u = new URL(connection!)
+      if (
+        !['postgres:', 'postgresql:'].includes(u.protocol) ||
+        u.search !== '?sslmode=verify-full' ||
+        env.NODE_TLS_REJECT_UNAUTHORIZED === '0'
+      )
+        throw new Error('Postgres requires verified TLS (?sslmode=verify-full)')
+    }
+    if (
+      !/^redis:\/\/:[A-Za-z0-9_-]+@127\.0\.0\.1:[1-9]\d{0,4}(\/\d+)?$/.test(c.VALKEY_URL) ||
+      !URL.canParse(c.VALKEY_URL)
+    )
+      throw new Error('Require authenticated loopback Valkey')
+    if (
+      c.EMAIL_DRIVER !== 'smtp' ||
+      !env.SMTP_HOST?.trim() ||
+      !env.SMTP_PORT ||
+      c.SMTP_PORT < 1 ||
+      c.SMTP_PORT > 65535 ||
+      !c.SMTP_USER?.trim() ||
+      !c.SMTP_PASS?.trim() ||
+      !env.EMAIL_FROM?.trim()
+    )
+      throw new Error('Production requires authenticated SMTP and an explicit sender')
+  }
   return {
     ...c,
     isProd: c.NODE_ENV === 'production',

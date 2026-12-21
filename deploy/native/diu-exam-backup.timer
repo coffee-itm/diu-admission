@@ -1,0 +1,10 @@
+[Unit]
+Description=Additional hourly backups during exams
+
+[Timer]
+Unit=diu-backup.service
+OnCalendar=*-*-* *:05:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

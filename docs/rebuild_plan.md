@@ -69,11 +69,11 @@ Basic IT Literacy, English Proficiency, Business & Management Aptitude), 10 ques
 | D2 | Frontend | React 19 + Vite + React Router 7 + Tailwind CSS v4 + shadcn/ui (Radix). Two apps: **candidate** and **console** (staff) |
 | D3 | Backend | **Fastify 5 on Node.js 24 LTS**. API + separate **worker** process (BullMQ) |
 | D4 | Primary database | **Supabase Postgres** (managed, separate from our servers) + **pgvector** |
-| D5 | Backup database | **Local Postgres in Docker**, live logical replica of Supabase |
+| D5 | Backup database | Managed Supabase standby and PITR, gated on a timed recovery drill. Disposable PostgreSQL 17 + pgvector for native tests only |
 | D6 | Backup files | Compressed `pg_dump` nightly (hourly during exam windows) to local disk **and** Cloudflare R2 |
-| D7 | Live/hot data | **Valkey** (Redis-compatible) in Docker: presence, heartbeats, autosave buffer, rate limits, queues, pub/sub |
+| D7 | Live/hot data | Authenticated native loopback **Valkey**, AOF always, noeviction: presence, autosave, limits, queues, pub/sub |
 | D8 | Object storage | **Cloudflare R2** (S3 API): backups, webcam snapshots, CSV imports, question images |
-| D9 | Portability | **Everything runs in Docker Compose**. Same images can move to Swarm/Kubernetes later |
+| D9 | Portability | Separate Cloudflare Pages projects, outbound tunnel and versioned native Ubuntu API/worker releases; Compose is legacy |
 | D10 | Verification | **Email OTP only** (free options first). SMS is future work behind a provider interface |
 | D11 | Language | **English only**. No Bangla |
 | D12 | Theme | **Dark / light / system** toggle |
@@ -293,7 +293,7 @@ IDs (`F-xxx`) are stable; tasks in §16 cite them.
    lazy-loaded and richer. Separate origins isolate cookies and CSP.
 5. **Shared domain package.** Scoring, risk, policy, validation schemas and types live in one package used by the API,
    worker and both apps.
-6. **Everything in Docker.** One `docker compose up` starts the system. Same images scale out (§17).
+6. **Native deployment.** See [R-072](plans/R-072.md) and [deploy](runbooks/deploy.md); older container diagrams describe the previous deployment.
 7. **Defence in depth.** Validation at the edge, authorization in a policy module, Postgres RLS deny-by-default,
    response schemas that strip secret fields, audit log on every staff write.
 
@@ -561,7 +561,7 @@ dev/pilot only**; production exams need **Pro** (8 GB included). Webcam snapshot
 
 ## 9. Backup and disaster recovery
 
-Three layers. **Supabase is the primary.** The app always writes to Supabase.
+Three layers. **Supabase is the deployed primary.** R-072 supersedes the removed replica and container steps below with [managed recovery](runbooks/failover.md) and [native timers](runbooks/backup-restore.md). Local tests never use the primary.
 
 | Layer | What | RPO | How to recover |
 |:--|:--|:--|:--|
@@ -663,7 +663,8 @@ Then in one transaction:
 ### 11.4 Autosave and state
 
 See §5.3. The client keeps an IndexedDB queue of unacked messages; on reconnect it replays them by `seq`; the server
-ignores `seq ≤ lastSeq`. Saves after deadline + grace → `SESSION_EXPIRED`.
+ignores already processed sequences. Answer, flag and navigation retries must match the stored edit receipt;
+conflicting or unverifiable retries return `CONFLICT` without acknowledgement. Saves after deadline + grace → `SESSION_EXPIRED`.
 
 ### 11.5 Submit / expire / terminate
 
@@ -802,7 +803,7 @@ Target: **OWASP ASVS 4.0 Level 2** for all staff and session endpoints.
 
 ### 13.1 Transport and headers
 
-HTTPS only (Caddy auto-TLS), HSTS preload, TLS 1.2+; `Content-Security-Policy` per origin (§5.4) with
+HTTPS only (Cloudflare TLS), HSTS, TLS 1.2+; `Content-Security-Policy` per origin (§5.4) with
 `require-trusted-types-for 'script'`; `X-Content-Type-Options`, `Referrer-Policy: no-referrer`,
 `Permissions-Policy` (camera only on the exam origin), `Cross-Origin-Opener-Policy: same-origin`,
 `Cross-Origin-Resource-Policy: same-site`, `frame-ancestors 'none'`.
@@ -1034,10 +1035,13 @@ in order. Each task = one agent session and ends with tests green + docs updated
 | R-062 | Q | Accessibility + performance pass (axe, Lighthouse, bundle budgets, 360 px) | P3 | Budgets met |
 | R-063 | I | Production deploy: Supabase Pro, DNS, TLS, backups verified, exam-day runbook, rollback plan | R-060, R-061 | Dry-run exam with 50 real users |
 | R-064 | Q | Pilot exam with one department; collect feedback; fix list | R-063 | Tag `v1.0.0` |
+| R-072 | I | Native services, Pages and Supabase (built, gated) | R-060, R-061 | Independent suites, authorized staging, recovery and cutover checks in [plan](plans/R-072.md) |
 
 ---
 
 ## 17. Docker, deployment and scaling
+
+Current target: [native release and rollback](runbooks/deploy.md). The following Compose reference is historical.
 
 ### 17.1 Compose services
 

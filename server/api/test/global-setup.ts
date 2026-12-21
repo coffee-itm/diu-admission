@@ -3,24 +3,7 @@ import { createDb } from '@diu/db'
 import { runMigrations } from '@diu/db/migrate'
 import { seedDevQuestions, seedOrg } from '@diu/db/seed'
 import { Redis } from 'ioredis'
-
-/** Hosts a test run may always wipe. */
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', 'host.docker.internal']
-
-/**
- * This suite runs `drop schema app cascade`, so pointing it at a real database destroys it. Supabase is the app's
- * only database (§8.6) and `TEST_DATABASE_URL` is easy to set by mistake, so allow only an obvious throwaway:
- * a local address, or any other host whose database name says it is a test database. Supabase is refused outright,
- * because a project there is never a throwaway whatever the database is called.
- */
-function assertDisposable(url: string) {
-  const { hostname, pathname } = new URL(url)
-  const db = pathname.replace(/^\//, '')
-  const why = `Integration tests drop the app schema, so ${hostname}/${db} would be destroyed.`
-  if (/supabase|pooler/.test(hostname)) throw new Error(`TEST_DATABASE_URL points at Supabase. ${why}`)
-  if (!LOCAL_HOSTS.includes(hostname) && !/test/i.test(db))
-    throw new Error(`${why} Use a local database, or one whose name contains "test".`)
-}
+import { assertDisposable } from '../../../scripts/test-targets'
 
 /**
  * Integration test infrastructure (§18.1): Postgres (pgvector) + Valkey.
@@ -31,7 +14,17 @@ export default async function setup() {
   let dbUrl = process.env.TEST_DATABASE_URL
   let valkeyUrl = process.env.TEST_VALKEY_URL
   const stops: Array<() => Promise<unknown>> = []
-  if (!dbUrl) {
+  if (dbUrl || valkeyUrl || process.env.TEST_S3_ENDPOINT || process.env.TEST_S3_BUCKET) {
+    dbUrl = assertDisposable(
+      {
+        DATABASE_URL: dbUrl,
+        VALKEY_URL: valkeyUrl,
+        S3_ENDPOINT: process.env.TEST_S3_ENDPOINT,
+        S3_BUCKET: process.env.TEST_S3_BUCKET,
+      },
+      'test',
+    )
+  } else {
     const { GenericContainer, Wait } = await import('testcontainers')
     const pg = await new GenericContainer('pgvector/pgvector:pg17')
       .withEnvironment({ POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'diu_test' })
@@ -55,7 +48,6 @@ export default async function setup() {
     }
   }
   // Fresh schema every run — hence the guard.
-  assertDisposable(dbUrl)
   const admin = postgres(dbUrl, { max: 1, onnotice: () => {} })
   await admin.unsafe('drop schema if exists app cascade')
   await admin.end()
