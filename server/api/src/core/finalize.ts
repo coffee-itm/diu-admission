@@ -335,16 +335,17 @@ export async function flushServed(ctx: Ctx) {
     return 0 // nothing to flush
   }
   const counts = await ctx.redis.hgetall(tmp)
-  const rows = Object.entries(counts)
-  if (rows.length) {
-    const ids = rows.map(([id]) => id)
-    const ns = rows.map(([, n]) => Number(n))
-    await ctx.db.execute(
-      sql`update app.questions q set served_count = q.served_count + v.n from unnest(${ids}::uuid[], ${ns}::int[]) as v(id, n) where q.id = v.id`,
-    )
+  const size = Object.keys(counts).length
+  if (size) {
+    // Bind one JSON parameter. Drizzle expands interpolated JS arrays into SQL tuples.
+    await ctx.db.execute(sql`
+      update app.questions q set served_count = q.served_count + v.value::int
+      from jsonb_each_text(${JSON.stringify(counts)}::jsonb) as v
+      where q.id = v.key::uuid
+    `)
   }
   await ctx.redis.del(tmp)
-  return rows.length
+  return size
 }
 
 /** Expiry sweep (worker every 15 s): finalize sessions past deadline + grace (§11.3). */

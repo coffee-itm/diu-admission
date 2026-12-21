@@ -6,6 +6,7 @@ StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
+CPUWeight=300
 User=diu-api
 Group=diu-api
 WorkingDirectory=/opt/diu/current/api

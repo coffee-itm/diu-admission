@@ -371,10 +371,15 @@ export async function processMessages(
 ): Promise<ProcessResult> {
   const res: ProcessResult = { acks: [], out: [] }
   assertWritable(meta)
-  // D-19: a policy decision is waiting to be applied: no more writes, no ack (the client keeps the batch pending).
-  if (await ctx.redis.exists(K.pendingFinal(sessionId))) throw new PendingDecisionError()
+  // Read independent keys together under the session lock. Heartbeats need no paper.
+  const needsPaper = msgs.some((m) => m.seq > meta.lastSeq && (m.t === 'answer' || m.t === 'flag' || m.t === 'nav'))
+  const [pending, paper] = await Promise.all([
+    ctx.redis.exists(K.pendingFinal(sessionId)),
+    needsPaper ? getPaper(ctx, sessionId) : [],
+  ])
+  // D-19: no writes or acknowledgments while a policy decision is pending.
+  if (pending) throw new PendingDecisionError()
   if (isPastGrace(meta)) throw new AppError('SESSION_EXPIRED', 'Time is up')
-  const paper = await getPaper(ctx, sessionId)
   const byQid = new Map(paper.map((p) => [p.qid, p]))
   const now = Date.now()
   const changes = new Map<string, AnswerChange>()
@@ -417,19 +422,23 @@ export async function processMessages(
     if (changes.size) await saveChanges(ctx, sessionId, meta, changes, receipts)
     switch (msg.t) {
       case 'hb': {
-        meta.lastHb = now
-        await ctx.redis
+        // Pending edits have already committed. Advance the heartbeat cursor in the same write.
+        const replies = await ctx.redis
           .multi()
-          .hset(K.meta(sessionId), 'lastHb', String(now))
+          .hset(K.meta(sessionId), 'lastHb', String(now), 'lastSeq', String(msg.seq))
           .zadd(K.active, now, sessionId)
           .pexpire(K.socket(sessionId), 20_000)
           .exec()
+        if (!replies || replies.some(([err]) => err)) throw new Error('Heartbeat cache update failed')
+        meta.lastHb = now
+        meta.lastSeq = msg.seq
         res.out.push({
           t: 'time',
           serverTime: new Date(now).toISOString(),
           deadline: new Date(meta.deadline).toISOString(),
         })
-        break
+        res.acks.push(msg.seq)
+        continue
       }
       case 'event': {
         const decision = await recordClientEvent(ctx, sessionId, meta, {
@@ -668,20 +677,20 @@ export async function questionForCandidate(
   let cached = await ctx.redis.get(cacheKey)
   if (!cached)
     cached = await singleFlight(cacheKey, async () => {
+      // Fetch only candidate-visible fields. The paper determines option order below.
       const [q] = await ctx.db
-        .select({ stem: questions.stem, imageKey: questions.imageKey })
+        .select({
+          stem: questions.stem,
+          imageKey: questions.imageKey,
+          options: sql<Record<string, string>>`coalesce(jsonb_object_agg(${questionOptions.id}, ${questionOptions.text})
+            filter (where ${questionOptions.id} is not null), '{}'::jsonb)`,
+        })
         .from(questions)
+        .leftJoin(questionOptions, eq(questionOptions.questionId, questions.id))
         .where(eq(questions.id, item.qid))
-      const opts = await ctx.db
-        .select({ id: questionOptions.id, text: questionOptions.text })
-        .from(questionOptions)
-        .where(eq(questionOptions.questionId, item.qid))
+        .groupBy(questions.id)
       if (!q) throw new AppError('NOT_FOUND', 'Question not found')
-      const v = JSON.stringify({
-        stem: q.stem,
-        imageKey: q.imageKey,
-        options: Object.fromEntries(opts.map((o) => [o.id, o.text])),
-      })
+      const v = JSON.stringify(q)
       await ctx.redis.set(cacheKey, v, 'EX', 3600)
       return v
     })

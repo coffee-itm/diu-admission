@@ -104,8 +104,7 @@ export async function buildState(ctx: Ctx, sessionId: string, meta: HotMeta): Pr
     })
     .from(exams)
     .where(eq(exams.id, meta.examId))
-  const paper = await getPaper(ctx, sessionId)
-  const answers = await getAnswers(ctx, sessionId)
+  const [paper, answers] = await Promise.all([getPaper(ctx, sessionId), getAnswers(ctx, sessionId)])
   const sectionsOut: SessionState['sections'] = []
   paper.forEach((p, i) => {
     const last = sectionsOut.at(-1)
@@ -160,19 +159,27 @@ export async function startOrResume(
   input: { examId: string; deviceId: string; webcamGranted: boolean },
 ): Promise<StartSessionResponse> {
   const candidateId = req.actor!.id
-  const [u] = await ctx.db.select().from(users).where(eq(users.id, candidateId))
-  if (!u?.emailVerifiedAt) throw new AppError('EMAIL_NOT_VERIFIED', 'Verify your email first')
-  const [exam] = await ctx.db.select().from(exams).where(eq(exams.id, input.examId))
+  // One snapshot for eligibility and resume. Left joins preserve the ordered errors below.
+  const [entry] = await ctx.db
+    .select({
+      verified: users.emailVerifiedAt,
+      exam: exams,
+      registrationId: registrations.id,
+      slot: examSlots,
+      existing: { id: sessions.id, status: sessions.status },
+    })
+    .from(users)
+    .leftJoin(exams, eq(exams.id, input.examId))
+    .leftJoin(registrations, and(eq(registrations.examId, exams.id), eq(registrations.candidateId, users.id)))
+    .leftJoin(examSlots, eq(examSlots.id, registrations.slotId))
+    .leftJoin(sessions, eq(sessions.registrationId, registrations.id))
+    .where(eq(users.id, candidateId))
+  if (!entry?.verified) throw new AppError('EMAIL_NOT_VERIFIED', 'Verify your email first')
+  const { exam, registrationId, slot, existing } = entry
   if (!exam) throw new AppError('NOT_FOUND', 'Exam not found')
-  const [reg] = await ctx.db
-    .select()
-    .from(registrations)
-    .where(and(eq(registrations.examId, exam.id), eq(registrations.candidateId, candidateId)))
-  if (!reg) throw new AppError('FORBIDDEN', 'You are not registered for this exam')
-  const [slot] = await ctx.db.select().from(examSlots).where(eq(examSlots.id, reg.slotId))
+  if (!registrationId) throw new AppError('FORBIDDEN', 'You are not registered for this exam')
   const now = new Date()
 
-  const [existing] = await ctx.db.select().from(sessions).where(eq(sessions.registrationId, reg.id))
   if (existing) {
     if (existing.status !== 'active')
       throw new AppError('ALREADY_ATTEMPTED', 'You have already taken this exam', { status: existing.status })
@@ -283,7 +290,7 @@ export async function startOrResume(
     const [s] = await tx
       .insert(sessions)
       .values({
-        registrationId: reg.id,
+        registrationId,
         examId: exam.id,
         candidateId,
         startedAt: now,
@@ -299,7 +306,7 @@ export async function startOrResume(
       .onConflictDoNothing({ target: sessions.registrationId })
       .returning()
     if (!s) return null
-    await tx.update(registrations).set({ status: 'started' }).where(eq(registrations.id, reg.id))
+    await tx.update(registrations).set({ status: 'started' }).where(eq(registrations.id, registrationId))
     return s
   })
   if (!created) return startOrResume(ctx, req, input) // lost a race with another tab: resume instead

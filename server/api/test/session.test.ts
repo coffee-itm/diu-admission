@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { eq, examSlots, exams, notifications, questions, results, sessionAnswers, sessionEvents, sql } from '@diu/db'
-import { expireOverdue, flushDirty, markOffline } from '../src/core/finalize'
+import { expireOverdue, flushDirty, flushServed, markOffline } from '../src/core/finalize'
 import { executeRelease } from '../src/core/release'
 import { K } from '../src/core/keys'
 import {
@@ -41,6 +41,24 @@ function assertNoKey(raw: string) {
   expect(raw).not.toMatch(FORBIDDEN_KEYS)
   for (const e of explanations) expect(raw.includes(e)).toBe(false)
 }
+
+it('flushes multiple question exposure counters in one batch without double counting', async () => {
+  const { db } = env.ctx
+  const redis = env.ctx.redis.duplicate({ keyPrefix: 'test:exposure:' })
+  const ctx = { ...env.ctx, redis }
+  const read = () =>
+    db.select({ id: questions.id, n: questions.servedCount }).from(questions).orderBy(questions.id).limit(2)
+  const before = await read()
+  expect(before).toHaveLength(2)
+  try {
+    await redis.hset(K.served, { [before[0]!.id]: 3, [before[1]!.id]: 2 })
+    expect(await flushServed(ctx)).toBe(2)
+    expect(await flushServed(ctx)).toBe(0)
+  } finally {
+    redis.disconnect()
+  }
+  expect(await read()).toEqual(before.map((q, i) => ({ id: q.id, n: q.n + (i === 0 ? 3 : 2) })))
+})
 
 describe('session start + answer-key secrecy (R-021)', () => {
   it('scans every candidate-reachable response for key material', async () => {

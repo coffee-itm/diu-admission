@@ -3,6 +3,7 @@ Description=DIU admission private Valkey
 After=network.target
 
 [Service]
+CPUWeight=300
 Type=exec
 User=diu-valkey
 Group=diu-valkey
